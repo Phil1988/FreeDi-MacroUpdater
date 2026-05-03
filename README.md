@@ -1,2 +1,110 @@
 # FreeDi-MacroUpdater
-A macro updater for FreeDi using KlipperVaults update repository structure
+
+Lightweight macro updater for FreeDi printers, with a web UI that integrates into Mainsail.
+
+## Features
+
+- Detects `printer_model` from `~/printer_data/config/freedi.cfg`
+- Fetches matching macro updates from KlipperVault online updates
+- Compares local `macros.cfg` against remote macros
+- Lets you apply only selected macro updates
+- Creates backups before every apply and supports restore from UI
+- Provides cache cleanup from UI
+- Runs as a systemd service and mounts in nginx at `/freedi-macros/`
+
+## Requirements
+
+- Linux system with `systemd`
+- `nginx`
+- `python3`
+- `curl`
+- A Mainsail-style nginx config (or set `FREEDI_NGINX_CONF` explicitly)
+
+## Installation
+
+Run from the repository root:
+
+```bash
+bash install.sh
+```
+
+Optional nginx config override:
+
+```bash
+FREEDI_NGINX_CONF=/etc/nginx/conf.d/mainsail.conf bash install.sh
+```
+
+### What install.sh does
+
+- Creates `/etc/systemd/system/freedi-macro-updater.service`
+- Runs the app from this repository directory
+- Runs the service as the invoking user (not root)
+- Creates `~/.cache/freedi-macro-updater` for that user
+- Adds nginx routes for `/freedi-macros/` and `/freedi-macros/api/`
+- Validates nginx config and reloads nginx
+- Waits for API health check at `http://127.0.0.1:8000/api/status`
+- Adds a Mainsail sidebar link named **FreeDi Macros** that opens in a new tab
+
+After install, open:
+
+- `http://<printer-ip>/freedi-macros/`
+
+## Uninstall
+
+Run:
+
+```bash
+bash uninstall.sh
+```
+
+The uninstaller safely reverts installer changes:
+
+- Stops/disables and removes `freedi-macro-updater.service`
+- Removes injected `/freedi-macros` nginx route block(s)
+- Validates and reloads nginx
+- Removes the **FreeDi Macros** Mainsail nav link from `.theme/navi.json`
+- Removes `~/.cache/freedi-macro-updater`
+
+## Run Manually (Development)
+
+```bash
+python3 run.py
+```
+
+Server listens on `0.0.0.0:8000`.
+
+- Direct UI: `http://<printer-ip>:8000/`
+- API status: `http://127.0.0.1:8000/api/status`
+
+## API Endpoints
+
+- `GET /api/status`
+- `POST /api/scan`
+- `POST /api/apply`
+- `POST /api/cache/cleanup`
+- `GET /api/backups`
+- `POST /api/backups/restore`
+
+## Project Structure
+
+- `freedi_updater/config.py`: runtime paths and `printer_model` extraction
+- `freedi_updater/macro_parser.py`: Klipper macro section parsing
+- `freedi_updater/github_source.py`: manifest and macro fetch logic
+- `freedi_updater/updater.py`: scan, compare, apply, backup/restore behavior
+- `freedi_updater/server.py`: WSGI API and static UI serving
+- `web/`: frontend (`index.html`, `style.css`, `app.js`)
+- `tests/`: unit tests
+- `install.sh`: installer
+- `uninstall.sh`: uninstaller
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+## Notes
+
+- `printer_model` in `freedi.cfg` must match the remote repository folder name exactly.
+- Only modified/new macros are applied; delete/removal workflow is intentionally not implemented.
+- Diff/compare logic ignores comment lines starting with `#`.

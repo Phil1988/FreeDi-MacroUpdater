@@ -1,0 +1,1 @@
+"""FreeDi Macro Updater package."""

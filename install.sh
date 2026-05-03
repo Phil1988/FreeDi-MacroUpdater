@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="freedi-macro-updater"
+SERVICE_NAME="${APP_NAME}.service"
+SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
+
+die() {
+	echo "[ERROR] $*" >&2
+	exit 1
+}
+
+log() {
+	echo "[INFO] $*"
+}
+
+require_root() {
+	if [ "${EUID}" -ne 0 ]; then
+		if command -v sudo >/dev/null 2>&1; then
+			log "Elevating with sudo..."
+			exec sudo -E bash "$0" "$@"
+		fi
+		die "Run this installer as root (sudo)."
+	fi
+}
+
+detect_repo_root() {
+	local script_dir
+	script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+	cd "${script_dir}" && pwd
+}
+
+detect_nginx_conf() {
+	if [ -n "${FREEDI_NGINX_CONF:-}" ]; then
+		[ -f "${FREEDI_NGINX_CONF}" ] || die "FREEDI_NGINX_CONF not found: ${FREEDI_NGINX_CONF}"
+		echo "${FREEDI_NGINX_CONF}"
+		return
+	fi
+
+	for candidate in \
+		/etc/nginx/conf.d/mainsail.conf \
+		/etc/nginx/sites-enabled/mainsail \
+		/etc/nginx/sites-available/mainsail
+	do
+		if [ -f "${candidate}" ]; then
+			echo "${candidate}"
+			return
+		fi
+	done
+
+	local discovered
+	discovered="$(grep -Rsl "location /websocket" /etc/nginx 2>/dev/null | head -n1 || true)"
+	if [ -n "${discovered}" ] && [ -f "${discovered}" ]; then
+		echo "${discovered}"
+		return
+	fi
+
+	die "Could not detect mainsail nginx server config. Set FREEDI_NGINX_CONF and re-run."
+}
+
+validate_repo_root() {
+	local repo_root
+	repo_root="$1"
+
+	[ -f "${repo_root}/run.py" ] || die "run.py not found in repo root: ${repo_root}"
+	[ -d "${repo_root}/freedi_updater" ] || die "freedi_updater not found in repo root: ${repo_root}"
+	[ -d "${repo_root}/web" ] || die "web directory not found in repo root: ${repo_root}"
+}
+
+write_service_file() {
+	local repo_root invoking_user invoking_group invoking_home config_dir cache_dir
+	repo_root="$1"
+
+	invoking_user="${SUDO_USER:-${USER}}"
+	invoking_group="$(id -gn "${invoking_user}")"
+	invoking_home="$(getent passwd "${invoking_user}" | cut -d: -f6)"
+
+	if [ -z "${invoking_home}" ]; then
+		die "Could not determine home directory for ${invoking_user}"
+	fi
+
+	config_dir="${invoking_home}/printer_data/config"
+	cache_dir="${invoking_home}/.cache/freedi-macro-updater"
+
+	sudo -u "${invoking_user}" mkdir -p "${cache_dir}"
+
+	cat > "${SERVICE_PATH}" <<EOF
+[Unit]
+Description=FreeDi Macro Updater API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${repo_root}
+ExecStart=/usr/bin/python3 ${repo_root}/run.py
+Restart=on-failure
+RestartSec=2
+User=${invoking_user}
+Group=${invoking_group}
+Environment=HOME=${invoking_home}
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=${config_dir} ${cache_dir}
+MemoryMax=128M
+TasksMax=32
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+patch_nginx_config() {
+	local nginx_conf backup_file tmp_file
+	nginx_conf="$1"
+
+	if grep -q "location = /freedi-macros" "${nginx_conf}"; then
+		log "Nginx config already contains /freedi-macros routes."
+		return
+	fi
+
+	backup_file="${nginx_conf}.bak.$(date +%Y%m%d%H%M%S)"
+	cp "${nginx_conf}" "${backup_file}"
+
+	tmp_file="$(mktemp)"
+	awk '
+		{ lines[NR] = $0 }
+		END {
+			block = "\n    location = /freedi-macros {\n        return 301 /freedi-macros/;\n    }\n\n    location ^~ /freedi-macros/api/ {\n        proxy_pass http://127.0.0.1:8000/api/;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }\n\n    location ^~ /freedi-macros/ {\n        proxy_pass http://127.0.0.1:8000/;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }\n"
+
+			insert_idx = 0
+			for (i = NR; i >= 1; i--) {
+				if (lines[i] ~ /^[[:space:]]*}[[:space:]]*$/) {
+					insert_idx = i
+					break
+				}
+			}
+
+			if (insert_idx == 0) {
+				for (i = 1; i <= NR; i++) print lines[i]
+				print block
+				exit
+			}
+
+			for (i = 1; i < insert_idx; i++) print lines[i]
+			print block
+			for (i = insert_idx; i <= NR; i++) print lines[i]
+		}
+	' "${nginx_conf}" > "${tmp_file}"
+
+	cat "${tmp_file}" > "${nginx_conf}"
+	rm -f "${tmp_file}"
+
+	if ! nginx -t; then
+		cp "${backup_file}" "${nginx_conf}"
+		die "nginx -t failed. Restored ${nginx_conf} from backup ${backup_file}."
+	fi
+
+	log "Patched nginx config: ${nginx_conf}"
+	log "Backup saved at: ${backup_file}"
+}
+
+enable_and_start_services() {
+	systemctl daemon-reload
+	systemctl enable --now "${SERVICE_NAME}"
+
+	if systemctl is-active --quiet nginx; then
+		systemctl reload nginx
+	else
+		systemctl enable --now nginx
+	fi
+}
+
+wait_for_api() {
+	local url attempt max_attempts
+	url="http://127.0.0.1:8000/api/status"
+	max_attempts=20
+
+	# Service startup can take a moment; retry silently before declaring failure.
+	for attempt in $(seq 1 "${max_attempts}"); do
+		if curl --silent --fail "${url}" >/dev/null 2>&1; then
+			return
+		fi
+		sleep 1
+	done
+
+	die "Updater service started but API health check failed after ${max_attempts} retries. Inspect: systemctl status ${SERVICE_NAME} and journalctl -u ${SERVICE_NAME} -n 100"
+}
+
+add_mainsail_nav_link() {
+	# Mainsail loads custom nav links from .theme/navi.json in the Klipper config dir.
+	# We add a "FreeDi Macros" entry that opens /freedi-macros/ in a new tab.
+	local invoking_user invoking_home config_dir theme_dir navi_json
+
+	invoking_user="${SUDO_USER:-${USER}}"
+	invoking_home="$(getent passwd "${invoking_user}" | cut -d: -f6)"
+	config_dir="${invoking_home}/printer_data/config"
+	theme_dir="${config_dir}/.theme"
+	navi_json="${theme_dir}/navi.json"
+
+	sudo -u "${invoking_user}" mkdir -p "${theme_dir}"
+
+	# Use python3 to safely create or merge the JSON entry.
+	sudo -u "${invoking_user}" python3 - "${navi_json}" <<'PYEOF'
+import json, sys
+
+path = sys.argv[1]
+entry = {
+    "title": "FreeDi Macros",
+    "href": "/freedi-macros/",
+    "target": "_blank",
+    "position": 100,
+}
+
+try:
+    with open(path) as f:
+        links = json.load(f)
+    if not isinstance(links, list):
+        links = []
+except (FileNotFoundError, json.JSONDecodeError):
+    links = []
+
+# Replace existing entry with same title, or append.
+idx = next((i for i, e in enumerate(links) if e.get("title") == entry["title"]), None)
+if idx is not None:
+    links[idx] = entry
+else:
+    links.append(entry)
+
+with open(path, "w") as f:
+    json.dump(links, f, indent=2)
+    f.write("\n")
+PYEOF
+
+	log "Mainsail nav link written to: ${navi_json}"
+}
+
+print_success() {
+	local ip repo_root
+	repo_root="$1"
+	ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+
+	log "Installation completed."
+	log "Repository path: ${repo_root}"
+	log "Service: ${SERVICE_NAME}"
+	log "UI URL: http://${ip:-<printer-ip>}/freedi-macros/"
+	log "Local API check: curl http://127.0.0.1:8000/api/status"
+}
+
+main() {
+	require_root "$@"
+
+	command -v systemctl >/dev/null 2>&1 || die "systemctl is required"
+	command -v nginx >/dev/null 2>&1 || die "nginx is required"
+	command -v curl >/dev/null 2>&1 || die "curl is required"
+
+	local repo_root
+	repo_root="$(detect_repo_root)"
+	validate_repo_root "${repo_root}"
+
+	local nginx_conf
+	nginx_conf="$(detect_nginx_conf)"
+
+	log "Using repository: ${repo_root}"
+	log "Using nginx config: ${nginx_conf}"
+
+	write_service_file "${repo_root}"
+	patch_nginx_config "${nginx_conf}"
+	enable_and_start_services
+	wait_for_api
+	add_mainsail_nav_link
+
+	print_success "${repo_root}"
+}
+
+main "$@"

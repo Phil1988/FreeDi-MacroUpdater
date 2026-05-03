@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FreeDi Macro Updater</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero card">
+      <div class="hero-copy">
+        <p class="eyebrow">FreeDi Maintenance</p>
+        <h1>FreeDi Macro Updater</h1>
+        <p class="sub">Review upstream macro changes, choose what to update, and keep local backups recoverable.</p>
+      </div>
+      <div class="hero-meta">
+        <div class="hero-chip">
+          <span class="hero-chip-label">Active Scan</span>
+          <strong id="current-scan">None</strong>
+        </div>
+        <div class="hero-chip">
+          <span class="hero-chip-label">Selected Changes</span>
+          <strong id="selected-count">0</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="layout-top">
+      <section class="card status-card">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Status</p>
+            <h2>Printer Overview</h2>
+          </div>
+          <button id="refresh-status" type="button" class="button button-secondary">Refresh Status</button>
+        </div>
+        <div id="status" class="status-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="card action-card">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Actions</p>
+            <h2>Update Workflow</h2>
+          </div>
+        </div>
+        <div class="button-stack">
+          <button id="scan" type="button" class="button button-primary">Scan For Updates</button>
+          <button id="apply" type="button" class="button button-primary">Apply Selected Changes</button>
+          <button id="cleanup-cache" type="button" class="button button-secondary">Clean Temporary Cache</button>
+        </div>
+        <p class="panel-note">A backup is always created before any write to macros.cfg.</p>
+      </section>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Scan Summary</p>
+          <h2>Changes Ready For Review</h2>
+        </div>
+      </div>
+      <div class="summary-grid" aria-live="polite">
+        <div class="summary-pill summary-pill-modified">
+          <span class="summary-label">Modified</span>
+          <strong id="count-modified">0</strong>
+        </div>
+        <div class="summary-pill summary-pill-new">
+          <span class="summary-label">New</span>
+          <strong id="count-new">0</strong>
+        </div>
+        <div class="summary-pill summary-pill-warning">
+          <span class="summary-label">Warnings</span>
+          <strong id="count-warnings">0</strong>
+        </div>
+      </div>
+      <div id="warnings" class="notice-list" aria-live="polite"></div>
+      <div id="result" class="result-panel" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Modified Macros</p>
+          <h2>Review Existing Macros</h2>
+        </div>
+      </div>
+      <div id="modified"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">New Macros</p>
+          <h2>Review New Additions</h2>
+        </div>
+      </div>
+      <div id="new"></div>
+    </section>
+
+    <section class="card backups-card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Backups</p>
+          <h2>Restore Saved macros.cfg Copies</h2>
+        </div>
+      </div>
+      <div class="backup-controls">
+        <label class="field-label" for="backup-select">Available backups</label>
+        <select id="backup-select"></select>
+        <div class="button-row">
+          <button id="refresh-backups" type="button" class="button button-secondary">Refresh Backups</button>
+          <button id="restore-backup" type="button" class="button button-primary">Restore Selected Backup</button>
+        </div>
+      </div>
+      <div id="backup-meta" class="backup-meta"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

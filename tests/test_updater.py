@@ -1,0 +1,525 @@
+from pathlib import Path
+import os
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from freedi_updater.config import RuntimePaths
+from freedi_updater.github_source import ManifestMacro, ModelManifest
+from freedi_updater.updater import UpdaterService
+
+
+class UpdaterTests(unittest.TestCase):
+    def test_scan_returns_modified_and_new(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            payloads = {
+                "freedi/q1_pro/PRINT_START.json": {
+                    "section_text": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n"
+                },
+                "freedi/q1_pro/BEEP.json": {
+                    "section_text": "[gcode_macro BEEP]\ngcode:\n  M300\n"
+                },
+            }
+
+            print_start_checksum = service._sha256(
+                service._normalize_macro_text(payloads["freedi/q1_pro/PRINT_START.json"]["section_text"])
+            )
+            beep_checksum = service._sha256(
+                service._normalize_macro_text(payloads["freedi/q1_pro/BEEP.json"]["section_text"])
+            )
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.json",
+                        version="2026-05-03",
+                        checksum_sha256=print_start_checksum,
+                    ),
+                    ManifestMacro(
+                        macro_name="BEEP",
+                        path="freedi/q1_pro/BEEP.json",
+                        version="2026-05-03",
+                        checksum_sha256=beep_checksum,
+                    ),
+                ]
+            )
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", side_effect=lambda path: payloads[path]
+            ):
+                scan = service.scan()
+
+            self.assertEqual(len(scan.modified), 1)
+            self.assertEqual(len(scan.new), 1)
+
+    def test_scan_skips_macro_on_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="BEEP",
+                        path="freedi/q1_pro/BEEP.json",
+                        version="2026-05-03",
+                        checksum_sha256="does-not-match",
+                    )
+                ]
+            )
+
+            payload = {"section_text": "[gcode_macro BEEP]\ngcode:\n  M300\n"}
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", return_value=payload
+            ):
+                scan = service.scan()
+
+            self.assertEqual(len(scan.new), 0)
+            self.assertEqual(len(scan.warnings), 1)
+            self.assertEqual(scan.warnings[0]["reason"], "checksum_mismatch")
+
+    def test_scan_accepts_macro_when_checksum_matches_normalized_section(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            section_text = "[gcode_macro BEEP]\ngcode:\n  M300\n"
+            checksum = service._sha256(service._normalize_macro_text(section_text))
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="BEEP",
+                        path="freedi/q1_pro/BEEP.json",
+                        version="2026-05-03",
+                        checksum_sha256=checksum,
+                    )
+                ]
+            )
+
+            payload = {"section_text": section_text}
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", return_value=payload
+            ):
+                scan = service.scan()
+
+            self.assertEqual(len(scan.new), 1)
+            self.assertEqual(len(scan.warnings), 0)
+
+    def test_scan_reuses_cached_download_when_manifest_unchanged(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            payload = {
+                "section_text": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n"
+            }
+            checksum = service._sha256(service._normalize_macro_text(payload["section_text"]))
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.json",
+                        version="2026-05-03",
+                        checksum_sha256=checksum,
+                    )
+                ]
+            )
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", return_value=payload
+            ) as fetch_remote:
+                service.scan()
+                self.assertEqual(fetch_remote.call_count, 1)
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", side_effect=AssertionError("network should not be used")
+            ):
+                second = service.scan()
+
+            self.assertEqual(len(second.modified), 1)
+
+    def test_scan_ignores_comment_only_changes(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "# local comment should be ignored for compare\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            section_text = (
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n"
+            )
+            checksum = service._sha256(service._normalize_macro_text(section_text))
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.json",
+                        version="2026-05-03",
+                        checksum_sha256=checksum,
+                    )
+                ]
+            )
+
+            payload = {"section_text": section_text}
+
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json", return_value=payload
+            ):
+                scan = service.scan()
+
+            self.assertEqual(len(scan.modified), 0)
+
+    def test_apply_preserves_local_comment_lines(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "# keep this local comment\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            scan_id = "scan-1"
+            service._scan_cache[scan_id] = {
+                "created_at": time.time(),
+                "sections": {
+                    "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
+                },
+            }
+
+            result = service.apply(scan_id, [{"name": "PRINT_START", "action": "update"}])
+
+            self.assertEqual(result["applied"], 1)
+            updated = macros_cfg.read_text(encoding="utf-8")
+            self.assertIn("# keep this local comment", updated)
+            self.assertIn("M117 Updated", updated)
+
+    def test_apply_replaces_macro_in_place_and_leaves_blank_line_before_next_macro(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n"
+                "[gcode_macro PRINT_END]\n"
+                "gcode:\n"
+                "  M84\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            scan_id = "scan-1"
+            service._scan_cache[scan_id] = {
+                "created_at": time.time(),
+                "sections": {
+                    "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
+                },
+            }
+
+            result = service.apply(scan_id, [{"name": "PRINT_START", "action": "update"}])
+
+            self.assertEqual(result["applied"], 1)
+            updated = macros_cfg.read_text(encoding="utf-8")
+            self.assertLess(updated.index("[gcode_macro PRINT_START]"), updated.index("[gcode_macro PRINT_END]"))
+            self.assertIn("M117 Updated\n\n[gcode_macro PRINT_END]", updated)
+
+    def test_apply_updates_file_and_creates_backup(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text(
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            scan_id = "scan-1"
+            service._scan_cache[scan_id] = {
+                "created_at": time.time(),
+                "sections": {
+                    "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
+                    "BEEP": "[gcode_macro BEEP]\ngcode:\n  M300\n",
+                },
+            }
+
+            result = service.apply(
+                scan_id,
+                [{"name": "PRINT_START", "action": "update"}, {"name": "BEEP", "action": "add"}],
+            )
+
+            self.assertEqual(result["applied"], 2)
+            updated = macros_cfg.read_text(encoding="utf-8")
+            self.assertIn("M117 Updated", updated)
+            self.assertIn("[gcode_macro BEEP]", updated)
+            self.assertTrue(Path(result["backup"]).exists())
+
+    def test_cleanup_temp_cache_removes_old_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            stale_dir = temp / "tmp" / "q1_pro"
+            stale_dir.mkdir(parents=True)
+            stale_file = stale_dir / "old.json"
+            stale_file.write_text("{}", encoding="utf-8")
+
+            old_time = time.time() - (20 * 24 * 60 * 60)
+            os.utime(stale_file, (old_time, old_time))
+
+            result = service.cleanup_temp_cache(ttl_days=14, max_bytes=1024)
+
+            self.assertGreaterEqual(result["removed_files"], 1)
+            self.assertFalse(stale_file.exists())
+
+    def test_cleanup_scan_cache_prunes_old_entries(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            now = time.time()
+            service._scan_cache = {
+                "old": {"created_at": now - 7200, "sections": {}},
+                "new": {"created_at": now, "sections": {}},
+            }
+
+            result = service.cleanup_scan_cache(max_entries=10, ttl_minutes=30)
+            self.assertEqual(result["removed"], 1)
+            self.assertIn("new", service._scan_cache)
+            self.assertNotIn("old", service._scan_cache)
+
+    def test_list_backups_sorted_newest_first(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            backup_dir = temp / "backups"
+            backup_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            (backup_dir / "macros-20260101-010101.cfg").write_text("a", encoding="utf-8")
+            (backup_dir / "macros-20260101-010102.cfg").write_text("b", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=backup_dir,
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            backups = service.list_backups()
+            self.assertEqual(backups[0]["name"], "macros-20260101-010102.cfg")
+            self.assertEqual(backups[1]["name"], "macros-20260101-010101.cfg")
+
+    def test_restore_backup_restores_file_and_creates_safety_backup(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            backup_dir = temp / "backups"
+            backup_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("current", encoding="utf-8")
+
+            restore_name = "macros-20260101-010101.cfg"
+            (backup_dir / restore_name).write_text("restored", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=backup_dir,
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            result = service.restore_backup(restore_name)
+
+            self.assertEqual(result["restored"], restore_name)
+            self.assertIn("safety_backup", result)
+            self.assertEqual(macros_cfg.read_text(encoding="utf-8"), "restored")
+            self.assertTrue(Path(result["safety_backup"]).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

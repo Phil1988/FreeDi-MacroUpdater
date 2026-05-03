@@ -1,0 +1,38 @@
+import unittest
+from unittest.mock import patch
+
+from freedi_updater.github_source import SourceError, fetch_macro_json, fetch_manifest
+
+
+class GithubSourceTests(unittest.TestCase):
+    def test_fetch_manifest_parses_valid_payload(self):
+        manifest_payload = (
+            '{"macros": ['
+            '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", "version": "2026-05-03", "checksum_sha256": "abc"}'
+            ']}'
+        )
+
+        with patch("freedi_updater.github_source._download_text", return_value=manifest_payload):
+            manifest = fetch_manifest("q1_pro")
+
+        self.assertEqual(len(manifest.macros), 1)
+        self.assertEqual(manifest.macros[0].macro_name, "BEEP")
+        self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.json")
+
+    def test_fetch_manifest_rejects_invalid_macros_shape(self):
+        with patch("freedi_updater.github_source._download_text", return_value='{"macros": {}}'):
+            with self.assertRaises(SourceError):
+                fetch_manifest("q1_pro")
+
+    def test_fetch_macro_json_rejects_traversal_path(self):
+        with self.assertRaises(SourceError):
+            fetch_macro_json("../secrets.json")
+
+    def test_fetch_macro_json_requires_section_text(self):
+        with patch("freedi_updater.github_source._download_text", return_value='{"macro_name": "BEEP"}'):
+            with self.assertRaises(SourceError):
+                fetch_macro_json("freedi/q1_pro/BEEP.json")
+
+
+if __name__ == "__main__":
+    unittest.main()
