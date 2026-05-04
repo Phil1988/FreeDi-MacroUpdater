@@ -1,14 +1,15 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from pathlib import Path
-from pathlib import PurePosixPath
 import time
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable
 from urllib import request
 from urllib.error import HTTPError, URLError
-
 
 RAW_BASE = "https://raw.githubusercontent.com/Shadowrom2020/KlipperVault-Online-Updates/main"
 MAX_BYTES = 2 * 1024 * 1024

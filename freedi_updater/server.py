@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 from __future__ import annotations
 
 import json
@@ -8,7 +11,6 @@ from wsgiref.util import setup_testing_defaults
 
 from .config import default_runtime_paths
 from .updater import UpdaterService
-
 
 service = UpdaterService(default_runtime_paths())
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -160,7 +162,13 @@ def app(environ, start_response):
         if method == "POST" and path == "/api/cache/cleanup":
             payload = _read_json_body(environ)
             ttl_days = _get_bounded_int(payload, "ttl_days", 14, 1, 365)
-            max_bytes = _get_bounded_int(payload, "max_bytes", 50 * 1024 * 1024, 1 * 1024 * 1024, 200 * 1024 * 1024)
+            max_bytes = _get_bounded_int(
+                payload,
+                "max_bytes",
+                50 * 1024 * 1024,
+                1 * 1024 * 1024,
+                200 * 1024 * 1024,
+            )
             scan_max_entries = _get_bounded_int(payload, "scan_max_entries", 20, 1, 200)
             scan_ttl_minutes = _get_bounded_int(payload, "scan_ttl_minutes", 30, 1, 24 * 60)
             temp_result = service.cleanup_temp_cache(ttl_days=ttl_days, max_bytes=max_bytes)

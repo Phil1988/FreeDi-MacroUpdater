@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 set -euo pipefail
 
 APP_NAME="freedi-macro-updater"

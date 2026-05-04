@@ -1,9 +1,11 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
-
 
 PRINTER_MODEL_PATTERN = re.compile(r"^\s*printer_model\s*:\s*([^#\n\r]+)")
 

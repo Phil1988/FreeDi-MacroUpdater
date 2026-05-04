@@ -1,9 +1,11 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Dict, List
-
 
 SECTION_HEADER_PATTERN = re.compile(r"^\[([^\]]+)\]\s*$")
 GCODE_MACRO_PATTERN = re.compile(r"^gcode_macro\s+(.+)$", re.IGNORECASE)

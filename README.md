@@ -89,7 +89,7 @@ Server listens on `0.0.0.0:8000`.
 
 - `freedi_updater/config.py`: runtime paths and `printer_model` extraction
 - `freedi_updater/macro_parser.py`: Klipper macro section parsing
-- `freedi_updater/github_source.py`: manifest and macro fetch logic
+- `freedi_updater/git_source.py`: manifest and macro fetch logic
 - `freedi_updater/updater.py`: scan, compare, apply, backup/restore behavior
 - `freedi_updater/server.py`: WSGI API and static UI serving
 - `web/`: frontend (`index.html`, `style.css`, `app.js`)
@@ -101,6 +101,18 @@ Server listens on `0.0.0.0:8000`.
 
 ```bash
 python3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+## Type Checking
+
+```bash
+python3 -m mypy --config-file mypy.ini .
+```
+
+## Linting
+
+```bash
+python3 -m ruff check .
 ```
 
 ## Notes

@@ -1,18 +1,21 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import difflib
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
-from typing import Any
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
 from .config import RuntimePaths, read_printer_model
-from .github_source import (
+from .git_source import (
     fetch_macro_json,
     fetch_manifest,
     iter_manifest_macros,
@@ -55,7 +58,8 @@ class UpdaterService:
 
     @staticmethod
     def _normalize_macro_text(text: str) -> str:
-        return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip() + "\n"
+        normalized = text.replace("\r\n", "\n").split("\n")
+        return "\n".join(line.rstrip() for line in normalized).strip() + "\n"
 
     @staticmethod
     def _is_comment_line(line: str) -> bool:
@@ -166,7 +170,12 @@ class UpdaterService:
             return False
 
         normalized_section = self._normalize_macro_text(section_text)
-        canonical_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        canonical_payload = json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
 
         candidates = {
             self._sha256(normalized_section),
@@ -264,7 +273,10 @@ class UpdaterService:
                 and cached_item.get("version") == manifest_macro.version
             ):
                 cached_payload = self._read_cached_payload(macro_cache_path)
-                if cached_payload and self._checksum_matches(manifest_macro.checksum_sha256, cached_payload):
+                if cached_payload and self._checksum_matches(
+                    manifest_macro.checksum_sha256,
+                    cached_payload,
+                ):
                     remote_text_raw = cached_payload.get("section_text", "")
 
             if remote_text_raw is None:
@@ -299,7 +311,6 @@ class UpdaterService:
                 )
                 continue
 
-            local_text = self._normalize_macro_text(local_entry.text)
             local_compare = self._normalize_without_comments(local_entry.text)
             remote_compare = self._normalize_without_comments(remote_text)
             if local_compare != remote_compare:
@@ -376,7 +387,8 @@ class UpdaterService:
 
         merged = "".join(lines)
         if appends:
-            merged = merged.rstrip("\n") + "\n\n" + "\n".join(text.strip("\n") for text in appends) + "\n"
+            appended_text = "\n".join(text.strip("\n") for text in appends)
+            merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
         merged = self._ensure_blank_line_between_macros(merged)
 
         backup_path = self._create_backup(original_content)
@@ -402,7 +414,10 @@ class UpdaterService:
             removed += 1
 
         if len(self._scan_cache) > max_entries:
-            ordered = sorted(self._scan_cache.items(), key=lambda kv: float(kv[1].get("created_at", 0)))
+            ordered = sorted(
+                self._scan_cache.items(),
+                key=lambda kv: float(kv[1].get("created_at", 0)),
+            )
             extra = len(self._scan_cache) - max_entries
             for scan_id, _ in ordered[:extra]:
                 self._scan_cache.pop(scan_id, None)
@@ -410,7 +425,11 @@ class UpdaterService:
 
         return {"removed": removed, "remaining": len(self._scan_cache)}
 
-    def cleanup_temp_cache(self, ttl_days: int = 14, max_bytes: int = 50 * 1024 * 1024) -> dict[str, int]:
+    def cleanup_temp_cache(
+        self,
+        ttl_days: int = 14,
+        max_bytes: int = 50 * 1024 * 1024,
+    ) -> dict[str, int]:
         now = time.time()
         cutoff = now - (ttl_days * 24 * 60 * 60)
 

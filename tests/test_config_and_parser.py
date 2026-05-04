@@ -1,6 +1,9 @@
-from pathlib import Path
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 import tempfile
 import unittest
+from pathlib import Path
 
 from freedi_updater.config import extract_printer_model, read_printer_model
 from freedi_updater.macro_parser import parse_macros_from_cfg

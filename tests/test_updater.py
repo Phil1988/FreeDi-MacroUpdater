@@ -1,12 +1,15 @@
-from pathlib import Path
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 import os
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from freedi_updater.config import RuntimePaths
-from freedi_updater.github_source import ManifestMacro, ModelManifest
+from freedi_updater.git_source import ManifestMacro, ModelManifest
 from freedi_updater.updater import UpdaterService
 
 
@@ -208,7 +211,8 @@ class UpdaterTests(unittest.TestCase):
                 self.assertEqual(fetch_remote.call_count, 1)
 
             with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
-                "freedi_updater.updater.fetch_macro_json", side_effect=AssertionError("network should not be used")
+                "freedi_updater.updater.fetch_macro_json",
+                side_effect=AssertionError("network should not be used"),
             ):
                 second = service.scan()
 
@@ -347,7 +351,10 @@ class UpdaterTests(unittest.TestCase):
 
             self.assertEqual(result["applied"], 1)
             updated = macros_cfg.read_text(encoding="utf-8")
-            self.assertLess(updated.index("[gcode_macro PRINT_START]"), updated.index("[gcode_macro PRINT_END]"))
+            self.assertLess(
+                updated.index("[gcode_macro PRINT_START]"),
+                updated.index("[gcode_macro PRINT_END]"),
+            )
             self.assertIn("M117 Updated\n\n[gcode_macro PRINT_END]", updated)
 
     def test_apply_updates_file_and_creates_backup(self):

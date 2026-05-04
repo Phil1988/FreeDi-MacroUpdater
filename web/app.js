@@ -1,3 +1,7 @@
+/* Copyright (C) 2026 Shadowrom2020
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+
 const statusEl = document.getElementById('status');
 const modifiedEl = document.getElementById('modified');
 const newEl = document.getElementById('new');

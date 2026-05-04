@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 import io
 import json
 import unittest
@@ -75,7 +78,10 @@ class ServerTests(unittest.TestCase):
             status["code"] = code
             status["headers"] = headers
 
-        with patch("freedi_updater.server.service.list_backups", return_value=[{"name": "macros-1.cfg"}]):
+        with patch(
+            "freedi_updater.server.service.list_backups",
+            return_value=[{"name": "macros-1.cfg"}],
+        ):
             body = b"".join(app(environ, start_response))
 
         self.assertEqual(status["code"], "200 OK")
@@ -121,7 +127,12 @@ class ServerTests(unittest.TestCase):
 
         with patch(
             "freedi_updater.server.service.cleanup_temp_cache",
-            return_value={"removed_files": 1, "removed_dirs": 1, "freed_bytes": 5, "remaining_bytes": 10},
+            return_value={
+                "removed_files": 1,
+                "removed_dirs": 1,
+                "freed_bytes": 5,
+                "remaining_bytes": 10,
+            },
         ), patch(
             "freedi_updater.server.service.cleanup_scan_cache",
             return_value={"removed": 2, "remaining": 3},

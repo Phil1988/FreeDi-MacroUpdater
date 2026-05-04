@@ -1,0 +1,12 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = [
+    "E",
+    "F",
+    "I",
+]

@@ -1,18 +1,22 @@
+# Copyright (C) 2026 Shadowrom2020
+# SPDX-License-Identifier: GPL-2.0-only
+
 import unittest
 from unittest.mock import patch
 
-from freedi_updater.github_source import SourceError, fetch_macro_json, fetch_manifest
+from freedi_updater.git_source import SourceError, fetch_macro_json, fetch_manifest
 
 
-class GithubSourceTests(unittest.TestCase):
+class GitSourceTests(unittest.TestCase):
     def test_fetch_manifest_parses_valid_payload(self):
         manifest_payload = (
             '{"macros": ['
-            '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", "version": "2026-05-03", "checksum_sha256": "abc"}'
+            '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", '
+            '"version": "2026-05-03", "checksum_sha256": "abc"}'
             ']}'
         )
 
-        with patch("freedi_updater.github_source._download_text", return_value=manifest_payload):
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
             manifest = fetch_manifest("q1_pro")
 
         self.assertEqual(len(manifest.macros), 1)
@@ -20,7 +24,7 @@ class GithubSourceTests(unittest.TestCase):
         self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.json")
 
     def test_fetch_manifest_rejects_invalid_macros_shape(self):
-        with patch("freedi_updater.github_source._download_text", return_value='{"macros": {}}'):
+        with patch("freedi_updater.git_source._download_text", return_value='{"macros": {}}'):
             with self.assertRaises(SourceError):
                 fetch_manifest("q1_pro")
 
@@ -29,7 +33,10 @@ class GithubSourceTests(unittest.TestCase):
             fetch_macro_json("../secrets.json")
 
     def test_fetch_macro_json_requires_section_text(self):
-        with patch("freedi_updater.github_source._download_text", return_value='{"macro_name": "BEEP"}'):
+        with patch(
+            "freedi_updater.git_source._download_text",
+            return_value='{"macro_name": "BEEP"}',
+        ):
             with self.assertRaises(SourceError):
                 fetch_macro_json("freedi/q1_pro/BEEP.json")
 
