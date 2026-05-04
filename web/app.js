@@ -78,6 +78,7 @@ const appState = {
   backupIndex: [],
   currentScanId: null,
   busyCount: 0,
+  backendBlocked: false,
   cleanupDefaults: { ...CONFIG.CLEANUP_DEFAULTS },
 };
 
@@ -114,8 +115,9 @@ function buildApiPath(path) {
  * @param {boolean} isBusy - Whether UI actions should be disabled.
  */
 function setBusy(isBusy) {
+  const disableButtons = isBusy || appState.backendBlocked;
   for (const button of actionButtons) {
-    button.disabled = isBusy;
+    button.disabled = disableButtons;
   }
 }
 
@@ -161,6 +163,77 @@ function createElement(tagName, className, textContent) {
     element.textContent = textContent;
   }
   return element;
+}
+
+/**
+ * Create and attach the full-screen modal shown when the backend is unreachable.
+ *
+ * @returns {{overlay: HTMLElement, message: HTMLElement, retryButton: HTMLButtonElement}}
+ */
+function createBackendUnavailableModal() {
+  const overlay = createElement('div', 'backend-modal-overlay backend-modal-hidden');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'backend-modal-title');
+
+  const modal = createElement('div', 'backend-modal');
+  const title = createElement('h2', 'backend-modal-title', 'Backend Unreachable');
+  title.id = 'backend-modal-title';
+  const message = createElement(
+    'p',
+    'backend-modal-message',
+    'Cannot reach the backend service. Check that the updater service and nginx proxy are running.'
+  );
+  const note = createElement(
+    'p',
+    'backend-modal-note',
+    'The interface is paused until a backend connection is available.'
+  );
+  const retryButton = createElement('button', 'button button-primary', 'Retry connection');
+  retryButton.type = 'button';
+
+  modal.appendChild(title);
+  modal.appendChild(message);
+  modal.appendChild(note);
+  modal.appendChild(retryButton);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  return { overlay, message, retryButton };
+}
+
+const backendModal = createBackendUnavailableModal();
+
+/**
+ * Detect whether an error indicates that the backend cannot be reached.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isBackendUnavailableError(err) {
+  return err instanceof Error && err.name === 'BackendUnavailableError';
+}
+
+/**
+ * Show or hide the backend-unreachable modal and gate interactive controls.
+ *
+ * @param {boolean} blocked
+ * @param {string | undefined} message
+ */
+function setBackendBlocked(blocked, message) {
+  appState.backendBlocked = blocked;
+  setBusy(appState.busyCount > 0);
+
+  if (!blocked) {
+    backendModal.overlay.classList.add('backend-modal-hidden');
+    backendModal.message.textContent =
+      'Cannot reach the backend service. Check that the updater service and nginx proxy are running.';
+    return;
+  }
+
+  backendModal.message.textContent = message ||
+    'Cannot reach the backend service. Check that the updater service and nginx proxy are running.';
+  backendModal.overlay.classList.remove('backend-modal-hidden');
 }
 
 /**
@@ -907,9 +980,28 @@ async function refreshRuntimeConfig() {
  * @returns {Promise<{response: Response, data: any}>}
  */
 async function fetchJson(url, options) {
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    const err = new Error(
+      'Cannot reach the backend service. Check that the updater service and nginx proxy are running.'
+    );
+    err.name = 'BackendUnavailableError';
+    throw err;
+  }
+
+  setBackendBlocked(false);
+
   const ct = response.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
+    if ([502, 503, 504].includes(response.status)) {
+      const err = new Error(
+        'Backend service is unreachable. Check that the updater service is running and reachable by nginx.'
+      );
+      err.name = 'BackendUnavailableError';
+      throw err;
+    }
     throw new Error(
       `Unexpected server response (HTTP ${response.status}). ` +
       `Check that the nginx proxy is configured correctly and the service is running.`
@@ -931,8 +1023,38 @@ async function runUiAction(action, fallbackKind, fallbackTitle) {
   try {
     await action();
   } catch (err) {
+    if (isBackendUnavailableError(err)) {
+      const message = err instanceof Error ? err.message : String(err);
+      setBackendBlocked(true, message);
+      setResult('error', 'Backend unreachable', [message]);
+      return;
+    }
     setResult(fallbackKind, fallbackTitle, [String(err)]);
   }
+}
+
+/**
+ * Perform a lightweight backend reachability probe.
+ *
+ * @returns {Promise<void>}
+ */
+async function ensureBackendReachable() {
+  await fetchJson(buildApiPath('/status'));
+}
+
+/**
+ * Attempt to re-establish backend connectivity from the blocking modal.
+ *
+ * @returns {Promise<void>}
+ */
+async function retryBackendConnection() {
+  setResult('warning', 'Retrying backend connection', ['Checking service availability...']);
+  await runUiAction(async () => {
+    await refreshRuntimeConfig();
+    await refreshStatus();
+    await refreshBackups();
+    setResult('success', 'Backend connection restored', ['The interface is active again.']);
+  }, 'error', 'Backend unreachable');
 }
 
 /**
@@ -1016,11 +1138,14 @@ async function scan() {
  * @returns {Promise<void>}
  */
 async function apply() {
-  if (!appState.currentScanId) {
-    setResult('warning', 'No active scan', ['Run a new scan before applying changes.']);
-    return;
-  }
   return withBusyAction(async () => {
+    await ensureBackendReachable();
+
+    if (!appState.currentScanId) {
+      setResult('warning', 'No active scan', ['Run a new scan before applying changes.']);
+      return;
+    }
+
     const updates = getSelectedUpdates();
 
     if (!updates.length) {
@@ -1124,15 +1249,18 @@ async function restoreBackup() {
   });
 }
 
-elements.refreshStatus.addEventListener('click', refreshStatus);
-elements.scan.addEventListener('click', scan);
-elements.apply.addEventListener('click', apply);
+elements.refreshStatus.addEventListener('click', () => runUiAction(refreshStatus, 'error', 'Status refresh failed'));
+elements.scan.addEventListener('click', () => runUiAction(scan, 'error', 'Scan failed'));
+elements.apply.addEventListener('click', () => runUiAction(apply, 'error', 'Apply failed'));
 elements.backupSelect.addEventListener('change', () => {
   renderBackupMeta(elements.backupSelect.value);
 });
 elements.cleanupCache.addEventListener('click', () => runUiAction(cleanupCache, 'error', 'Cache cleanup failed'));
 elements.refreshBackups.addEventListener('click', () => runUiAction(refreshBackups, 'error', 'Backup refresh failed'));
 elements.restoreBackup.addEventListener('click', () => runUiAction(restoreBackup, 'error', 'Restore failed'));
+backendModal.retryButton.addEventListener('click', () => {
+  void retryBackendConnection();
+});
 
 renderStatus({
   ...DEFAULT_STATUS,
