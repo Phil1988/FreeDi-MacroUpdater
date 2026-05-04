@@ -25,7 +25,7 @@
     "tempCache": "Tempor\u00e4rer Cache",
     "backupDir": "Backup-Verzeichnis",
     "appVersion": "App-Version",
-    "appVersionNote": "Git-Tag, Commit und Marker für lokale Änderungen."
+    "appVersionNote": "Git-Tag und Anzahl der Commits seit dem letzten Tag."
   },
   "actions": {
     "kicker": "Aktionen",

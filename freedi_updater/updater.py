@@ -81,17 +81,15 @@ class UpdaterService:
         if not describe:
             return "unknown"
 
-        is_dirty = describe.endswith("-dirty")
-        if is_dirty:
+        if describe.endswith("-dirty"):
             describe = describe[: -len("-dirty")]
 
-        # Convert describe output like v1.2.3-4-gabc1234 to v1.2.3+abc1234.
-        match = re.match(r"^(?P<tag>.+)-\d+-g(?P<sha>[0-9a-fA-F]+)$", describe)
+        # Convert describe output like v1.2.3-4-gabc1234 to v1.2.3 - 4.
+        match = re.match(r"^(?P<tag>.+)-(?P<count>\d+)-g(?P<sha>[0-9a-fA-F]+)$", describe)
         if match:
-            describe = f"{match.group('tag')}+{match.group('sha').lower()}"
-
-        if is_dirty:
-            describe = f"{describe}*"
+            describe = f"{match.group('tag')} - {match.group('count')}"
+        else:
+            return "unknown"
 
         return describe or "unknown"
 
@@ -103,7 +101,7 @@ class UpdaterService:
 
         try:
             result = subprocess.run(
-                ["git", "describe", "--tags", "--always", "--dirty"],
+                ["git", "describe", "--tags", "--long", "--dirty", "--always"],
                 cwd=repo_root,
                 check=False,
                 capture_output=True,

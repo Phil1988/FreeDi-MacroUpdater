@@ -25,7 +25,7 @@
     "tempCache": "Cache temporário",
     "backupDir": "Diretório de backups",
     "appVersion": "Versão da aplicação",
-    "appVersionNote": "Tag Git, commit e indicador de alterações locais."
+    "appVersionNote": "Tag Git e número de commits desde a última tag."
   },
   "actions": {
     "kicker": "Ações",
