@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Shadowrom2020
+# Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
 import unittest
