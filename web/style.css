@@ -69,6 +69,7 @@ h1 {
 }
 
 .hero {
+  position: relative;
   display: flex;
   justify-content: space-between;
   gap: var(--gap-md);
@@ -243,6 +244,40 @@ select {
 .button-row {
   display: grid;
   gap: 0.7rem;
+}
+
+/* ── Language switcher ─────────────────────────────────────── */
+.lang-switcher {
+  position: absolute;
+  top: 1rem;
+  right: 1.2rem;
+}
+
+.lang-select {
+  padding: 0.18rem 1.6rem 0.18rem 0.5rem;
+  font-size: 0.72rem;
+  font-family: inherit;
+  color: var(--muted);
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2394a6bc' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 0.45rem center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: color 0.15s, border-color 0.15s;
+  line-height: 1.5;
+}
+
+.lang-select:hover,
+.lang-select:focus {
+  color: var(--text);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.lang-select option {
+  background: #151b24;
+  color: var(--text);
 }
 
 .panel-note {

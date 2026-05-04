@@ -1,0 +1,209 @@
+{
+  "header": {
+    "eyebrow": "FreeDi Maintenance",
+    "title": "FreeDi Macro Updater",
+    "subtitle": "Review upstream macro changes, choose what to update, and keep local backups recoverable.",
+    "chip": {
+      "activeScan": "Active Scan",
+      "selectedChanges": "Selected Changes",
+      "language": "Language",
+      "none": "None"
+    }
+  },
+  "status": {
+    "kicker": "Status",
+    "heading": "Printer Overview",
+    "refresh": "Refresh Status",
+    "loading": "Loading\u2026",
+    "printerModel": "Printer Model",
+    "printerNotDetected": "Not detected",
+    "printerModelNote": "Model is read from freedi.cfg.",
+    "freediConfig": "FreeDi Config",
+    "freediConfigNote": "Needed to discover the printer model.",
+    "macrosCfg": "macros.cfg",
+    "macrosCfgNote": "Updates and restores write to this file.",
+    "tempCache": "Temporary cache",
+    "backupDir": "Backup directory"
+  },
+  "actions": {
+    "kicker": "Actions",
+    "heading": "Update Workflow",
+    "scan": "Scan For Updates",
+    "apply": "Apply Selected Changes",
+    "cleanCache": "Clean Temporary Cache",
+    "note": "A backup is always created before any write to macros.cfg."
+  },
+  "summary": {
+    "kicker": "Scan Summary",
+    "heading": "Changes Ready For Review",
+    "modified": "Modified",
+    "new": "New",
+    "warnings": "Warnings"
+  },
+  "modified": {
+    "kicker": "Modified Macros",
+    "heading": "Review Existing Macros"
+  },
+  "additions": {
+    "kicker": "New Macros",
+    "heading": "Review New Additions"
+  },
+  "backups": {
+    "kicker": "Backups",
+    "heading": "Restore Saved macros.cfg Copies",
+    "selectLabel": "Available backups",
+    "refresh": "Refresh Backups",
+    "restore": "Restore Selected Backup",
+    "noBackupsOption": "No backups found",
+    "noBackupsTitle": "No backups available",
+    "noBackupsMessage": "A backup will appear here after the first apply or restore action.",
+    "chooseTitle": "Choose a backup",
+    "chooseMessage": "Selecting a backup shows when it was created and how large it is.",
+    "created": "Created",
+    "size": "Size",
+    "optionFormat": "{timestamp} \u2013 {name}"
+  },
+  "modal": {
+    "title": "Backend Unreachable",
+    "message": "Cannot reach the backend service. Check that the updater service and nginx proxy are running.",
+    "note": "The interface is paused until a backend connection is available.",
+    "retry": "Retry connection"
+  },
+  "bool": {
+    "ready": "Ready",
+    "missing": "Missing"
+  },
+  "fmt": {
+    "unknown": "Unknown"
+  },
+  "macro": {
+    "modifiedDesc": "This macro exists locally and differs from the upstream version.",
+    "newDesc": "This macro does not exist locally and can be added.",
+    "version": "Version",
+    "source": "Source"
+  },
+  "diff": {
+    "reviewLink": "Review differences",
+    "noLines": "No readable diff lines were returned."
+  },
+  "warning": {
+    "skipped": "{name} was skipped",
+    "checksumMismatch": "Downloaded content did not match the manifest checksum.",
+    "sourcePrefix": "Source: {path}",
+    "unknownReason": "Unknown warning"
+  },
+  "scan": {
+    "initialEmpty": {
+      "title": "No scan results yet",
+      "modifiedMessage": "Run a scan to see which existing macros differ from upstream.",
+      "newMessage": "Run a scan to see which upstream macros can be added."
+    },
+    "noModified": {
+      "title": "No modified macros found",
+      "message": "Your existing macros already match the upstream versions that were checked."
+    },
+    "noNew": {
+      "title": "No new macros found",
+      "message": "There are no upstream macros to add for the detected model."
+    },
+    "errorEmpty": {
+      "modifiedTitle": "No modified macros to show",
+      "newTitle": "No new macros to show",
+      "message": "Run another scan after the error is resolved."
+    }
+  },
+  "result": {
+    "scanStarted": {
+      "title": "Scanning for updates",
+      "detail": "Comparing local macros with the upstream manifest."
+    },
+    "scanComplete": {
+      "title": "Scan complete",
+      "noDiff": "No differences were found for the current printer model.",
+      "diffSummary": "{modifiedCount} modified macros and {newCount} new macros are ready for review.",
+      "warningsPending": "{warningCount} warnings need attention before those macros can be updated.",
+      "allReady": "All returned changes are ready for selection."
+    },
+    "scanFailed": {
+      "title": "Scan failed",
+      "default": "The backend could not complete the scan."
+    },
+    "scanInvalidated": {
+      "title": "Run a new scan before applying more changes"
+    },
+    "applyNoScan": {
+      "title": "No active scan",
+      "detail": "Run a new scan before applying changes."
+    },
+    "applyNothingSelected": {
+      "title": "Nothing selected",
+      "detail": "Choose at least one macro before applying changes."
+    },
+    "applyFailed": {
+      "title": "Apply failed",
+      "default": "The backend rejected the selected updates."
+    },
+    "applySuccess": {
+      "title": "Selected changes applied",
+      "macros": "{count} macro changes were written to macros.cfg.",
+      "backup": "Backup created at {path}."
+    },
+    "cacheCleanupFailed": {
+      "title": "Cache cleanup failed",
+      "default": "The backend could not finish cache cleanup."
+    },
+    "cacheCleanupSuccess": {
+      "title": "Temporary cache cleaned",
+      "files": "{files} files and {dirs} directories were removed.",
+      "bytes": "{freed} reclaimed, {remaining} still cached.",
+      "scans": "{removed} stale scan sessions removed, {remainingScans} remain active."
+    },
+    "restoreNoBackup": {
+      "title": "No backup selected",
+      "detail": "Choose a backup before restoring."
+    },
+    "restoreConfirm": "Restore backup {name}? Current macros.cfg will be backed up first.",
+    "restoreFailed": {
+      "title": "Restore failed",
+      "default": "The backup could not be restored."
+    },
+    "restoreSuccess": {
+      "title": "Backup restored",
+      "restored": "{name} was restored into macros.cfg.",
+      "safety": "Current macros.cfg was preserved as {path}.",
+      "noSafety": "A safety backup path was not returned."
+    },
+    "statusRefreshFailed": {
+      "title": "Status refresh failed",
+      "default": "The backend did not return status data."
+    },
+    "backupRefreshFailed": {
+      "title": "Backup refresh failed",
+      "default": "Could not load backups."
+    },
+    "retrying": {
+      "title": "Retrying backend connection",
+      "detail": "Checking service availability\u2026"
+    },
+    "backendRestored": {
+      "title": "Backend connection restored",
+      "detail": "The interface is active again."
+    },
+    "backendUnreachable": {
+      "title": "Backend unreachable"
+    },
+    "usingBuiltinDefaults": {
+      "title": "Using built-in cleanup defaults"
+    },
+    "configError": {
+      "default": "The backend could not provide app configuration."
+    },
+    "backendUnavailableFetch": {
+      "message": "Cannot reach the backend service. Check that the updater service and nginx proxy are running."
+    },
+    "backendGateway": {
+      "message": "Backend service is unreachable. Check that the updater service is running and reachable by nginx."
+    },
+    "backendBadResponse": "Unexpected server response (HTTP {status}). Check that the nginx proxy is configured correctly and the service is running."
+  }
+}

@@ -18,6 +18,7 @@ module.exports = [
         HTMLInputElement: "readonly",
         RequestInit: "readonly",
         Response: "readonly",
+        i18n: "readonly",
       },
     },
     linterOptions: {

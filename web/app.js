@@ -177,19 +177,21 @@ function createBackendUnavailableModal() {
   overlay.setAttribute('aria-labelledby', 'backend-modal-title');
 
   const modal = createElement('div', 'backend-modal');
-  const title = createElement('h2', 'backend-modal-title', 'Backend Unreachable');
+  const title = createElement('h2', 'backend-modal-title');
+  title.setAttribute('data-i18n', 'modal.title');
   title.id = 'backend-modal-title';
   const message = createElement(
     'p',
-    'backend-modal-message',
-    'Cannot reach the backend service. Check that the updater service and nginx proxy are running.'
+    'backend-modal-message'
   );
+  message.setAttribute('data-i18n', 'modal.message');
   const note = createElement(
     'p',
-    'backend-modal-note',
-    'The interface is paused until a backend connection is available.'
+    'backend-modal-note'
   );
-  const retryButton = createElement('button', 'button button-primary', 'Retry connection');
+  note.setAttribute('data-i18n', 'modal.note');
+  const retryButton = createElement('button', 'button button-primary');
+  retryButton.setAttribute('data-i18n', 'modal.retry');
   retryButton.type = 'button';
 
   modal.appendChild(title);
@@ -226,13 +228,11 @@ function setBackendBlocked(blocked, message) {
 
   if (!blocked) {
     backendModal.overlay.classList.add('backend-modal-hidden');
-    backendModal.message.textContent =
-      'Cannot reach the backend service. Check that the updater service and nginx proxy are running.';
+    backendModal.message.textContent = i18n.t('modal.message');
     return;
   }
 
-  backendModal.message.textContent = message ||
-    'Cannot reach the backend service. Check that the updater service and nginx proxy are running.';
+  backendModal.message.textContent = message || i18n.t('modal.message');
   backendModal.overlay.classList.remove('backend-modal-hidden');
 }
 
@@ -243,7 +243,7 @@ function setBackendBlocked(blocked, message) {
  * @returns {string}
  */
 function formatBool(value) {
-  return value ? 'Ready' : 'Missing';
+  return value ? i18n.t('bool.ready') : i18n.t('bool.missing');
 }
 
 /**
@@ -254,7 +254,7 @@ function formatBool(value) {
  */
 function formatBytes(value) {
   if (typeof value !== 'number' || Number.isNaN(value)) {
-    return 'Unknown';
+    return i18n.t('fmt.unknown');
   }
   if (value < 1024) {
     return `${value} bytes`;
@@ -273,7 +273,7 @@ function formatBytes(value) {
  */
 function formatTimestamp(value) {
   if (!value) {
-    return 'Unknown';
+    return i18n.t('fmt.unknown');
   }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -301,7 +301,7 @@ function updateSelectionCount() {
  * @param {string | null} scanId
  */
 function updateCurrentScan(scanId) {
-  elements.currentScan.textContent = scanId || 'None';
+  elements.currentScan.textContent = scanId || i18n.t('header.chip.none');
 }
 
 /**
@@ -504,11 +504,11 @@ function createMessageCard(cardClass, title, details) {
  */
 function createWarningNotice(warning) {
   const notice = createElement('div', 'notice notice-warning');
-  const title = createElement('h3', 'notice-title', `${warning.name || 'Macro'} was skipped`);
+  const title = createElement('h3', 'notice-title', i18n.t('warning.skipped', { name: warning.name || 'Macro' }));
   const reason = warning.reason === 'checksum_mismatch'
-    ? 'Downloaded content did not match the manifest checksum.'
-    : (warning.reason || 'Unknown warning');
-  const message = warning.path ? `${reason} Source: ${warning.path}` : reason;
+    ? i18n.t('warning.checksumMismatch')
+    : (warning.reason || i18n.t('warning.unknownReason'));
+  const message = warning.path ? `${reason} ${i18n.t('warning.sourcePrefix', { path: warning.path })}` : reason;
 
   notice.appendChild(title);
   notice.appendChild(createElement('p', '', message));
@@ -523,32 +523,32 @@ function createWarningNotice(warning) {
 function renderStatus(data) {
   clearElement(elements.status);
 
-  const printerModel = data.printer_model || 'Not detected';
+  const printerModel = data.printer_model || i18n.t('status.printerNotDetected');
   const printerState = data.printer_model_error ? 'is-warning' : (data.printer_model ? 'is-good' : 'is-warning');
-  const printerDescription = data.printer_model_error || 'Model is read from freedi.cfg.';
+  const printerDescription = data.printer_model_error || i18n.t('status.printerModelNote');
 
-  elements.status.appendChild(createStatusTile('Printer Model', printerModel, printerState, printerDescription));
+  elements.status.appendChild(createStatusTile(i18n.t('status.printerModel'), printerModel, printerState, printerDescription));
   elements.status.appendChild(
     createStatusTile(
-      'FreeDi Config',
+      i18n.t('status.freediConfig'),
       formatBool(Boolean(data.freedi_cfg_exists)),
       data.freedi_cfg_exists ? 'is-good' : 'is-bad',
-      'Needed to discover the printer model.'
+      i18n.t('status.freediConfigNote')
     )
   );
   elements.status.appendChild(
     createStatusTile(
-      'macros.cfg',
+      i18n.t('status.macrosCfg'),
       formatBool(Boolean(data.macros_cfg_exists)),
       data.macros_cfg_exists ? 'is-good' : 'is-bad',
-      'Updates and restores write to this file.'
+      i18n.t('status.macrosCfgNote')
     )
   );
 
   const meta = document.createElement('div');
   meta.className = 'status-tile status-meta-list';
-  meta.appendChild(createMetaRow('Temporary cache', data.temp_dir || 'Unknown'));
-  meta.appendChild(createMetaRow('Backup directory', data.backup_dir || 'Unknown'));
+  meta.appendChild(createMetaRow(i18n.t('status.tempCache'), data.temp_dir || i18n.t('fmt.unknown')));
+  meta.appendChild(createMetaRow(i18n.t('status.backupDir'), data.backup_dir || i18n.t('fmt.unknown')));
   elements.status.appendChild(meta);
 }
 
@@ -662,7 +662,7 @@ function createDiffLineRow(line) {
  */
 function createDiffDetails(diffText) {
   const details = createElement('details', 'diff-details');
-  const summary = createElement('summary', '', 'Review differences');
+  const summary = createElement('summary', '', i18n.t('diff.reviewLink'));
   details.appendChild(summary);
   details.appendChild(renderDiff(diffText));
   return details;
@@ -679,7 +679,7 @@ function renderDiff(diffText) {
 
   const lines = parseDiffLines(diffText);
   if (!lines.length) {
-    viewer.appendChild(createElement('div', 'diff-line diff-line-empty', 'No readable diff lines were returned.'));
+    viewer.appendChild(createElement('div', 'diff-line diff-line-empty', i18n.t('diff.noLines')));
     return viewer;
   }
 
@@ -698,9 +698,9 @@ function renderDiff(diffText) {
  */
 function describeMacroChange(type) {
   if (type === 'update') {
-    return 'This macro exists locally and differs from the upstream version.';
+    return i18n.t('macro.modifiedDesc');
   }
-  return 'This macro does not exist locally and can be added.';
+  return i18n.t('macro.newDesc');
 }
 
 /**
@@ -748,14 +748,14 @@ function createMacroTitle(type, macro) {
  * @param {{version?: string, path?: string}} macro
  */
 function appendMacroMeta(meta, macro) {
-  meta.appendChild(createElement('span', 'meta-label', 'Version'));
-  meta.appendChild(createElement('span', 'meta-value', macro.version || 'Unknown'));
+  meta.appendChild(createElement('span', 'meta-label', i18n.t('macro.version')));
+  meta.appendChild(createElement('span', 'meta-value', macro.version || i18n.t('fmt.unknown')));
 
   if (!macro.path) {
     return;
   }
 
-  meta.appendChild(createElement('span', 'meta-label', 'Source'));
+  meta.appendChild(createElement('span', 'meta-label', i18n.t('macro.source')));
   meta.appendChild(createElement('span', 'meta-value', macro.path));
 }
 
@@ -827,7 +827,7 @@ function invalidateScan(message) {
   setActiveScan(null);
   resetSelectionState();
   if (message) {
-    setResult('warning', 'Run a new scan before applying more changes', [message]);
+    setResult('warning', i18n.t('result.scanInvalidated.title'), [message]);
   }
 }
 
@@ -844,17 +844,17 @@ function resetScanResults(message) {
     elements.modified,
     [],
     'update',
-    'No modified macros to show',
-    'Run another scan after the error is resolved.'
+    i18n.t('scan.errorEmpty.modifiedTitle'),
+    i18n.t('scan.errorEmpty.message')
   );
   renderMacroList(
     elements.additions,
     [],
     'add',
-    'No new macros to show',
-    'Run another scan after the error is resolved.'
+    i18n.t('scan.errorEmpty.newTitle'),
+    i18n.t('scan.errorEmpty.message')
   );
-  setResult('error', 'Scan failed', [message || 'The backend could not complete the scan.']);
+  setResult('error', i18n.t('result.scanFailed.title'), [message || i18n.t('result.scanFailed.default')]);
 }
 
 /**
@@ -885,27 +885,27 @@ function renderScanResults(scanData) {
     elements.modified,
     scanData.modified,
     'update',
-    'No modified macros found',
-    'Your existing macros already match the upstream versions that were checked.'
+    i18n.t('scan.noModified.title'),
+    i18n.t('scan.noModified.message')
   );
   renderMacroList(
     elements.additions,
     scanData.additions,
     'add',
-    'No new macros found',
-    'There are no upstream macros to add for the detected model.'
+    i18n.t('scan.noNew.title'),
+    i18n.t('scan.noNew.message')
   );
 
   if (!scanData.modified.length && !scanData.additions.length && !scanData.warnings.length) {
-    setResult('success', 'Scan complete', ['No differences were found for the current printer model.']);
+    setResult('success', i18n.t('result.scanComplete.title'), [i18n.t('result.scanComplete.noDiff')]);
     return;
   }
 
-  setResult('success', 'Scan complete', [
-    `${scanData.modified.length} modified macros and ${scanData.additions.length} new macros are ready for review.`,
+  setResult('success', i18n.t('result.scanComplete.title'), [
+    i18n.t('result.scanComplete.diffSummary', { modifiedCount: scanData.modified.length, newCount: scanData.additions.length }),
     scanData.warnings.length
-      ? `${scanData.warnings.length} warnings need attention before those macros can be updated.`
-      : 'All returned changes are ready for selection.',
+      ? i18n.t('result.scanComplete.warningsPending', { warningCount: scanData.warnings.length })
+      : i18n.t('result.scanComplete.allReady'),
   ]);
 }
 
@@ -936,14 +936,14 @@ function setBackupOptions(backups) {
   if (!backups.length) {
     const option = document.createElement('option');
     option.value = '';
-    option.textContent = 'No backups found';
+    option.textContent = i18n.t('backups.noBackupsOption');
     elements.backupSelect.appendChild(option);
     elements.backupSelect.disabled = true;
     clearElement(elements.backupMeta);
     elements.backupMeta.appendChild(
       createEmptyState(
-        'No backups available',
-        'A backup will appear here after the first apply or restore action.'
+        i18n.t('backups.noBackupsTitle'),
+        i18n.t('backups.noBackupsMessage')
       )
     );
     return;
@@ -953,7 +953,7 @@ function setBackupOptions(backups) {
   for (const backup of backups) {
     const option = document.createElement('option');
     option.value = backup.name;
-    option.textContent = `${formatTimestamp(backup.modified)} - ${backup.name}`;
+    option.textContent = i18n.t('backups.optionFormat', { timestamp: formatTimestamp(backup.modified), name: backup.name });
     elements.backupSelect.appendChild(option);
   }
   renderBackupMeta(elements.backupSelect.value);
@@ -967,7 +967,7 @@ function setBackupOptions(backups) {
 async function refreshRuntimeConfig() {
   const { response, data } = await fetchJson(buildApiPath('/config'));
   if (!response.ok) {
-    throw new Error(data.error || 'The backend could not provide app configuration.');
+    throw new Error(data.error || i18n.t('result.configError.default'));
   }
   appState.cleanupDefaults = normalizeCleanupDefaults(data.cleanup_defaults);
 }
@@ -984,9 +984,7 @@ async function fetchJson(url, options) {
   try {
     response = await fetch(url, options);
   } catch {
-    const err = new Error(
-      'Cannot reach the backend service. Check that the updater service and nginx proxy are running.'
-    );
+    const err = new Error(i18n.t('result.backendUnavailableFetch.message'));
     err.name = 'BackendUnavailableError';
     throw err;
   }
@@ -996,16 +994,11 @@ async function fetchJson(url, options) {
   const ct = response.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
     if ([502, 503, 504].includes(response.status)) {
-      const err = new Error(
-        'Backend service is unreachable. Check that the updater service is running and reachable by nginx.'
-      );
+      const err = new Error(i18n.t('result.backendGateway.message'));
       err.name = 'BackendUnavailableError';
       throw err;
     }
-    throw new Error(
-      `Unexpected server response (HTTP ${response.status}). ` +
-      `Check that the nginx proxy is configured correctly and the service is running.`
-    );
+    throw new Error(i18n.t('result.backendBadResponse', { status: response.status }));
   }
   const data = await response.json();
   return { response, data };
@@ -1026,7 +1019,7 @@ async function runUiAction(action, fallbackKind, fallbackTitle) {
     if (isBackendUnavailableError(err)) {
       const message = err instanceof Error ? err.message : String(err);
       setBackendBlocked(true, message);
-      setResult('error', 'Backend unreachable', [message]);
+      setResult('error', i18n.t('result.backendUnreachable.title'), [message]);
       return;
     }
     setResult(fallbackKind, fallbackTitle, [String(err)]);
@@ -1048,13 +1041,13 @@ async function ensureBackendReachable() {
  * @returns {Promise<void>}
  */
 async function retryBackendConnection() {
-  setResult('warning', 'Retrying backend connection', ['Checking service availability...']);
+  setResult('warning', i18n.t('result.retrying.title'), [i18n.t('result.retrying.detail')]);
   await runUiAction(async () => {
     await refreshRuntimeConfig();
     await refreshStatus();
     await refreshBackups();
-    setResult('success', 'Backend connection restored', ['The interface is active again.']);
-  }, 'error', 'Backend unreachable');
+    setResult('success', i18n.t('result.backendRestored.title'), [i18n.t('result.backendRestored.detail')]);
+  }, 'error', i18n.t('result.backendUnreachable.title'));
 }
 
 /**
@@ -1066,7 +1059,7 @@ async function refreshStatus() {
   return withBusyAction(async () => {
     const { response, data } = await fetchJson(buildApiPath('/status'));
     if (!response.ok) {
-      setResult('error', 'Status refresh failed', [data.error || 'The backend did not return status data.']);
+      setResult('error', i18n.t('result.statusRefreshFailed.title'), [data.error || i18n.t('result.statusRefreshFailed.default')]);
       return;
     }
     renderStatus(normalizeStatusData(data));
@@ -1082,7 +1075,7 @@ async function refreshBackups() {
   return withBusyAction(async () => {
     const { response, data } = await fetchJson(buildApiPath('/backups'));
     if (!response.ok) {
-      setResult('error', 'Backup refresh failed', [data.error || 'Could not load backups.']);
+      setResult('error', i18n.t('result.backupRefreshFailed.title'), [data.error || i18n.t('result.backupRefreshFailed.default')]);
       return;
     }
 
@@ -1099,15 +1092,15 @@ function renderBackupMeta(selectedName) {
   clearElement(elements.backupMeta);
   const backup = appState.backupIndex.find((item) => item.name === selectedName);
   if (!backup) {
-    elements.backupMeta.appendChild(createEmptyState('Choose a backup', 'Selecting a backup shows when it was created and how large it is.'));
+    elements.backupMeta.appendChild(createEmptyState(i18n.t('backups.chooseTitle'), i18n.t('backups.chooseMessage')));
     return;
   }
 
   const card = document.createElement('div');
   card.className = 'backup-meta-card';
 
-  card.appendChild(createBackupMetaRow('Created', formatTimestamp(backup.modified)));
-  card.appendChild(createBackupMetaRow('Size', formatBytes(backup.size)));
+  card.appendChild(createBackupMetaRow(i18n.t('backups.created'), formatTimestamp(backup.modified)));
+  card.appendChild(createBackupMetaRow(i18n.t('backups.size'), formatBytes(backup.size)));
   elements.backupMeta.appendChild(card);
 }
 
@@ -1118,7 +1111,7 @@ function renderBackupMeta(selectedName) {
  */
 async function scan() {
   return withBusyAction(async () => {
-    setResult('warning', 'Scanning for updates', ['Comparing local macros with the upstream manifest.']);
+    setResult('warning', i18n.t('result.scanStarted.title'), [i18n.t('result.scanStarted.detail')]);
     resetSelectionState();
 
     const { response, data } = await fetchJson(buildApiPath('/scan'), { method: 'POST' });
@@ -1142,14 +1135,14 @@ async function apply() {
     await ensureBackendReachable();
 
     if (!appState.currentScanId) {
-      setResult('warning', 'No active scan', ['Run a new scan before applying changes.']);
+      setResult('warning', i18n.t('result.applyNoScan.title'), [i18n.t('result.applyNoScan.detail')]);
       return;
     }
 
     const updates = getSelectedUpdates();
 
     if (!updates.length) {
-      setResult('warning', 'Nothing selected', ['Choose at least one macro before applying changes.']);
+      setResult('warning', i18n.t('result.applyNothingSelected.title'), [i18n.t('result.applyNothingSelected.detail')]);
       return;
     }
 
@@ -1160,15 +1153,15 @@ async function apply() {
     });
 
     if (!response.ok) {
-      setResult('error', 'Apply failed', [data.error || 'The backend rejected the selected updates.']);
+      setResult('error', i18n.t('result.applyFailed.title'), [data.error || i18n.t('result.applyFailed.default')]);
       return;
     }
 
-    const details = [`${data.applied || 0} macro changes were written to macros.cfg.`];
+    const details = [i18n.t('result.applySuccess.macros', { count: data.applied || 0 })];
     if (data.backup) {
-      details.push(`Backup created at ${data.backup}.`);
+      details.push(i18n.t('result.applySuccess.backup', { path: data.backup }));
     }
-    setResult('success', 'Selected changes applied', details);
+    setResult('success', i18n.t('result.applySuccess.title'), details);
     // Reload the page so stale scan content disappears immediately.
     if ((data.applied || 0) > 0) {
       window.setTimeout(() => {
@@ -1198,14 +1191,14 @@ async function cleanupCache() {
     });
 
     if (!response.ok) {
-      setResult('error', 'Cache cleanup failed', [data.error || 'The backend could not finish cache cleanup.']);
+      setResult('error', i18n.t('result.cacheCleanupFailed.title'), [data.error || i18n.t('result.cacheCleanupFailed.default')]);
       return;
     }
 
-    setResult('success', 'Temporary cache cleaned', [
-      `${data.removed_files || 0} files and ${data.removed_dirs || 0} directories were removed.`,
-      `${formatBytes(data.freed_bytes || 0)} reclaimed, ${formatBytes(data.remaining_bytes || 0)} still cached.`,
-      `${data.scan_removed || 0} stale scan sessions removed, ${data.scan_remaining || 0} remain active.`,
+    setResult('success', i18n.t('result.cacheCleanupSuccess.title'), [
+      i18n.t('result.cacheCleanupSuccess.files', { files: data.removed_files || 0, dirs: data.removed_dirs || 0 }),
+      i18n.t('result.cacheCleanupSuccess.bytes', { freed: formatBytes(data.freed_bytes || 0), remaining: formatBytes(data.remaining_bytes || 0) }),
+      i18n.t('result.cacheCleanupSuccess.scans', { removed: data.scan_removed || 0, remainingScans: data.scan_remaining || 0 }),
     ]);
     await refreshStatus();
   });
@@ -1219,11 +1212,11 @@ async function cleanupCache() {
 async function restoreBackup() {
   const backupName = elements.backupSelect.value;
   if (!backupName) {
-    setResult('warning', 'No backup selected', ['Choose a backup before restoring.']);
+    setResult('warning', i18n.t('result.restoreNoBackup.title'), [i18n.t('result.restoreNoBackup.detail')]);
     return;
   }
 
-  if (!window.confirm(`Restore backup ${backupName}? Current macros.cfg will be backed up first.`)) {
+  if (!window.confirm(i18n.t('result.restoreConfirm', { name: backupName }))) {
     return;
   }
 
@@ -1235,13 +1228,15 @@ async function restoreBackup() {
     });
 
     if (!response.ok) {
-      setResult('error', 'Restore failed', [data.error || 'The backup could not be restored.']);
+      setResult('error', i18n.t('result.restoreFailed.title'), [data.error || i18n.t('result.restoreFailed.default')]);
       return;
     }
 
-    setResult('success', 'Backup restored', [
-      `${data.restored} was restored into macros.cfg.`,
-      data.safety_backup ? `Current macros.cfg was preserved as ${data.safety_backup}.` : 'A safety backup path was not returned.',
+    setResult('success', i18n.t('result.restoreSuccess.title'), [
+      i18n.t('result.restoreSuccess.restored', { name: data.restored }),
+      data.safety_backup
+        ? i18n.t('result.restoreSuccess.safety', { path: data.safety_backup })
+        : i18n.t('result.restoreSuccess.noSafety'),
     ]);
     invalidateScan();
     await refreshBackups();
@@ -1249,31 +1244,35 @@ async function restoreBackup() {
   });
 }
 
-elements.refreshStatus.addEventListener('click', () => runUiAction(refreshStatus, 'error', 'Status refresh failed'));
-elements.scan.addEventListener('click', () => runUiAction(scan, 'error', 'Scan failed'));
-elements.apply.addEventListener('click', () => runUiAction(apply, 'error', 'Apply failed'));
+elements.refreshStatus.addEventListener('click', () => runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title')));
+elements.scan.addEventListener('click', () => runUiAction(scan, 'error', i18n.t('result.scanFailed.title')));
+elements.apply.addEventListener('click', () => runUiAction(apply, 'error', i18n.t('result.applyFailed.title')));
 elements.backupSelect.addEventListener('change', () => {
   renderBackupMeta(elements.backupSelect.value);
 });
-elements.cleanupCache.addEventListener('click', () => runUiAction(cleanupCache, 'error', 'Cache cleanup failed'));
-elements.refreshBackups.addEventListener('click', () => runUiAction(refreshBackups, 'error', 'Backup refresh failed'));
-elements.restoreBackup.addEventListener('click', () => runUiAction(restoreBackup, 'error', 'Restore failed'));
+elements.cleanupCache.addEventListener('click', () => runUiAction(cleanupCache, 'error', i18n.t('result.cacheCleanupFailed.title')));
+elements.refreshBackups.addEventListener('click', () => runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title')));
+elements.restoreBackup.addEventListener('click', () => runUiAction(restoreBackup, 'error', i18n.t('result.restoreFailed.title')));
 backendModal.retryButton.addEventListener('click', () => {
   void retryBackendConnection();
 });
 
-renderStatus({
-  ...DEFAULT_STATUS,
-  temp_dir: 'Loading...',
-  backup_dir: 'Loading...',
-});
-renderMacroList(elements.modified, [], 'update', 'No scan results yet', 'Run a scan to see which existing macros differ from upstream.');
-renderMacroList(elements.additions, [], 'add', 'No scan results yet', 'Run a scan to see which upstream macros can be added.');
-renderBackupMeta('');
-setCounts(0, 0, 0);
-updateCurrentScan(null);
-updateSelectionCount();
+(async () => {
+  await window.i18n.init();
 
-runUiAction(refreshRuntimeConfig, 'warning', 'Using built-in cleanup defaults');
-runUiAction(refreshStatus, 'error', 'Status refresh failed');
-runUiAction(refreshBackups, 'error', 'Backup refresh failed');
+  renderStatus({
+    ...DEFAULT_STATUS,
+    temp_dir: i18n.t('status.loading'),
+    backup_dir: i18n.t('status.loading'),
+  });
+  renderMacroList(elements.modified, [], 'update', i18n.t('scan.initialEmpty.title'), i18n.t('scan.initialEmpty.modifiedMessage'));
+  renderMacroList(elements.additions, [], 'add', i18n.t('scan.initialEmpty.title'), i18n.t('scan.initialEmpty.newMessage'));
+  renderBackupMeta('');
+  setCounts(0, 0, 0);
+  updateCurrentScan(null);
+  updateSelectionCount();
+
+  runUiAction(refreshRuntimeConfig, 'warning', i18n.t('result.usingBuiltinDefaults.title'));
+  runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title'));
+  runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title'));
+})();
