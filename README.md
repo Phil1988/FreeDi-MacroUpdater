@@ -43,10 +43,18 @@ FREEDI_NGINX_CONF=/etc/nginx/conf.d/mainsail.conf bash install.sh
 - Runs the app from this repository directory
 - Runs the service as the invoking user (not root)
 - Creates `~/.cache/freedi-macro-updater` for that user
+- Adds a Moonraker Update Manager entry for `freedi-macro-updater`
 - Adds nginx routes for `/freedi-macros/` and `/freedi-macros/api/`
 - Validates nginx config and reloads nginx
+- Restarts Moonraker so the Update Manager entry appears in the printer UI
 - Waits for API health check at `http://127.0.0.1:8000/api/status`
 - Adds a Mainsail sidebar link named **FreeDi Macros** that opens in a new tab
+
+Optional Moonraker config override:
+
+```bash
+FREEDI_MOONRAKER_CONF=~/printer_data/config/moonraker.conf bash install.sh
+```
 
 After install, open:
 
@@ -63,8 +71,10 @@ bash uninstall.sh
 The uninstaller safely reverts installer changes:
 
 - Stops/disables and removes `freedi-macro-updater.service`
+- Removes the installer-managed Moonraker Update Manager block
 - Removes injected `/freedi-macros` nginx route block(s)
 - Validates and reloads nginx
+- Restarts Moonraker
 - Removes the **FreeDi Macros** Mainsail nav link from `.theme/navi.json`
 - Removes `~/.cache/freedi-macro-updater`
 

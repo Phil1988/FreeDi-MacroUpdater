@@ -8,6 +8,8 @@ APP_NAME="freedi-macro-updater"
 SERVICE_NAME="${APP_NAME}.service"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
 NAV_TITLE="FreeDi Macros"
+MOONRAKER_BLOCK_BEGIN="# BEGIN freedi-macro-updater moonraker update manager"
+MOONRAKER_BLOCK_END="# END freedi-macro-updater moonraker update manager"
 
 log() {
 	echo "[INFO] $*"
@@ -44,6 +46,82 @@ get_user_home() {
 	local user
 	user="$1"
 	getent passwd "${user}" | cut -d: -f6
+}
+
+detect_moonraker_conf() {
+	local invoking_home
+	invoking_home="$1"
+
+	if [ -n "${FREEDI_MOONRAKER_CONF:-}" ]; then
+		if [ -f "${FREEDI_MOONRAKER_CONF}" ]; then
+			echo "${FREEDI_MOONRAKER_CONF}"
+		fi
+		return
+	fi
+
+	for candidate in \
+		"${invoking_home}/printer_data/config/moonraker.conf" \
+		"${invoking_home}/klipper_config/moonraker.conf"
+	do
+		if [ -f "${candidate}" ]; then
+			echo "${candidate}"
+			return
+		fi
+	done
+}
+
+remove_moonraker_update_manager_entry() {
+	local moonraker_conf tmp_file
+	moonraker_conf="$1"
+
+	if [ -z "${moonraker_conf}" ] || [ ! -f "${moonraker_conf}" ]; then
+		log "No moonraker.conf found; skipping update manager cleanup."
+		return
+	fi
+
+	tmp_file="$(mktemp)"
+	python3 - "${moonraker_conf}" "${MOONRAKER_BLOCK_BEGIN}" "${MOONRAKER_BLOCK_END}" > "${tmp_file}" <<'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+block_begin = sys.argv[2]
+block_end = sys.argv[3]
+content = config_path.read_text(encoding="utf-8")
+pattern = re.compile(
+    rf"\n?{re.escape(block_begin)}\n.*?\n{re.escape(block_end)}\n?",
+    re.DOTALL,
+)
+sys.stdout.write(pattern.sub("\n", content).rstrip() + "\n")
+PYEOF
+
+	if cmp -s "${tmp_file}" "${moonraker_conf}"; then
+		rm -f "${tmp_file}"
+		log "No FreeDi Moonraker update manager block found in ${moonraker_conf}; skipping."
+		return
+	fi
+
+	cat "${tmp_file}" > "${moonraker_conf}"
+	rm -f "${tmp_file}"
+	log "Removed FreeDi Moonraker update manager block from ${moonraker_conf}"
+}
+
+reload_moonraker_service() {
+	local moonraker_service
+	moonraker_service="${FREEDI_MOONRAKER_SERVICE:-moonraker.service}"
+
+	if ! systemctl list-unit-files | grep -q "^${moonraker_service}"; then
+		warn "Moonraker service ${moonraker_service} not found; skip reload."
+		return
+	fi
+
+	if systemctl is-active --quiet "${moonraker_service}"; then
+		systemctl restart "${moonraker_service}"
+		log "Restarted ${moonraker_service}"
+	else
+		warn "Moonraker service ${moonraker_service} is not active; start it manually if needed."
+	fi
 }
 
 remove_service() {
@@ -222,7 +300,7 @@ EOF
 
 print_success() {
 	log "Uninstall completed."
-	log "Removed: systemd service, /freedi-macros nginx routes, Mainsail nav link, and app cache dir."
+	log "Removed: systemd service, Moonraker update manager entry, /freedi-macros nginx routes, Mainsail nav link, and app cache dir."
 }
 
 main() {
@@ -238,8 +316,13 @@ main() {
 		die "Could not determine home directory for ${invoking_user}"
 	fi
 
+	local moonraker_conf
+	moonraker_conf="$(detect_moonraker_conf "${invoking_home}")"
+
 	remove_service
+	remove_moonraker_update_manager_entry "${moonraker_conf}"
 	remove_nginx_routes
+	reload_moonraker_service
 	remove_nav_link "${invoking_user}" "${invoking_home}"
 	remove_cache_dir "${invoking_user}" "${invoking_home}"
 

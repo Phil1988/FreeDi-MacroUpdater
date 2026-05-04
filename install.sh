@@ -7,6 +7,9 @@ set -euo pipefail
 APP_NAME="freedi-macro-updater"
 SERVICE_NAME="${APP_NAME}.service"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
+DEFAULT_REPO_ORIGIN="https://github.com/Shadowrom2020/FreeDi-MacroUpdater.git"
+MOONRAKER_BLOCK_BEGIN="# BEGIN freedi-macro-updater moonraker update manager"
+MOONRAKER_BLOCK_END="# END freedi-macro-updater moonraker update manager"
 
 die() {
 	echo "[ERROR] $*" >&2
@@ -15,6 +18,10 @@ die() {
 
 log() {
 	echo "[INFO] $*"
+}
+
+warn() {
+	echo "[WARN] $*" >&2
 }
 
 require_root() {
@@ -31,6 +38,31 @@ detect_repo_root() {
 	local script_dir
 	script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 	cd "${script_dir}" && pwd
+}
+
+get_invoking_user() {
+	echo "${SUDO_USER:-${USER}}"
+}
+
+get_user_home() {
+	local user
+	user="$1"
+	getent passwd "${user}" | cut -d: -f6
+}
+
+detect_repo_origin() {
+	local repo_root origin
+	repo_root="$1"
+
+	if command -v git >/dev/null 2>&1; then
+		origin="$(git -C "${repo_root}" config --get remote.origin.url 2>/dev/null || true)"
+		if [ -n "${origin}" ]; then
+			echo "${origin}"
+			return
+		fi
+	fi
+
+	echo "${DEFAULT_REPO_ORIGIN}"
 }
 
 detect_nginx_conf() {
@@ -61,6 +93,29 @@ detect_nginx_conf() {
 	die "Could not detect mainsail nginx server config. Set FREEDI_NGINX_CONF and re-run."
 }
 
+detect_moonraker_conf() {
+	local invoking_home
+	invoking_home="$1"
+
+	if [ -n "${FREEDI_MOONRAKER_CONF:-}" ]; then
+		[ -f "${FREEDI_MOONRAKER_CONF}" ] || die "FREEDI_MOONRAKER_CONF not found: ${FREEDI_MOONRAKER_CONF}"
+		echo "${FREEDI_MOONRAKER_CONF}"
+		return
+	fi
+
+	for candidate in \
+		"${invoking_home}/printer_data/config/moonraker.conf" \
+		"${invoking_home}/klipper_config/moonraker.conf"
+	do
+		if [ -f "${candidate}" ]; then
+			echo "${candidate}"
+			return
+		fi
+	done
+
+	die "Could not detect moonraker.conf. Set FREEDI_MOONRAKER_CONF and re-run."
+}
+
 validate_repo_root() {
 	local repo_root
 	repo_root="$1"
@@ -74,9 +129,9 @@ write_service_file() {
 	local repo_root invoking_user invoking_group invoking_home config_dir cache_dir
 	repo_root="$1"
 
-	invoking_user="${SUDO_USER:-${USER}}"
+	invoking_user="$(get_invoking_user)"
 	invoking_group="$(id -gn "${invoking_user}")"
-	invoking_home="$(getent passwd "${invoking_user}" | cut -d: -f6)"
+	invoking_home="$(get_user_home "${invoking_user}")"
 
 	if [ -z "${invoking_home}" ]; then
 		die "Could not determine home directory for ${invoking_user}"
@@ -114,6 +169,56 @@ Nice=10
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+
+write_moonraker_update_manager_entry() {
+	local repo_root moonraker_conf repo_origin tmp_file
+	repo_root="$1"
+	moonraker_conf="$2"
+	repo_origin="$(detect_repo_origin "${repo_root}")"
+	tmp_file="$(mktemp)"
+
+	python3 - "${moonraker_conf}" "${repo_root}" "${repo_origin}" "${APP_NAME}" "${MOONRAKER_BLOCK_BEGIN}" "${MOONRAKER_BLOCK_END}" > "${tmp_file}" <<'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+repo_root = sys.argv[2]
+repo_origin = sys.argv[3]
+app_name = sys.argv[4]
+block_begin = sys.argv[5]
+block_end = sys.argv[6]
+
+content = config_path.read_text(encoding="utf-8")
+pattern = re.compile(
+	rf"\n?{re.escape(block_begin)}\n.*?\n{re.escape(block_end)}\n?",
+	re.DOTALL,
+)
+content = pattern.sub("\n", content).rstrip() + "\n"
+
+block = "\n".join(
+	[
+		block_begin,
+		f"[update_manager {app_name}]",
+		"type: git_repo",
+		"channel: dev",
+		f"path: {repo_root}",
+		f"origin: {repo_origin}",
+		"primary_branch: main",
+		"managed_services: freedi-macro-updater",
+		"install_script: install.sh",
+		block_end,
+		"",
+	]
+)
+
+sys.stdout.write(content.rstrip() + "\n\n" + block)
+PYEOF
+
+	cat "${tmp_file}" > "${moonraker_conf}"
+	rm -f "${tmp_file}"
+	log "Moonraker update manager entry written to: ${moonraker_conf}"
 }
 
 patch_nginx_config() {
@@ -177,6 +282,23 @@ enable_and_start_services() {
 	fi
 }
 
+reload_moonraker_service() {
+	local moonraker_service
+	moonraker_service="${FREEDI_MOONRAKER_SERVICE:-moonraker.service}"
+
+	if ! systemctl list-unit-files | grep -q "^${moonraker_service}"; then
+		warn "Moonraker service ${moonraker_service} not found; reload it manually after updating moonraker.conf."
+		return
+	fi
+
+	if systemctl is-active --quiet "${moonraker_service}"; then
+		systemctl restart "${moonraker_service}"
+		log "Restarted ${moonraker_service}"
+	else
+		warn "Moonraker service ${moonraker_service} is not active; start or restart it manually to pick up the update manager entry."
+	fi
+}
+
 wait_for_api() {
 	local url attempt max_attempts
 	url="http://127.0.0.1:8000/api/status"
@@ -198,8 +320,8 @@ add_mainsail_nav_link() {
 	# We add a "FreeDi Macros" entry that opens /freedi-macros/ in a new tab.
 	local invoking_user invoking_home config_dir theme_dir navi_json
 
-	invoking_user="${SUDO_USER:-${USER}}"
-	invoking_home="$(getent passwd "${invoking_user}" | cut -d: -f6)"
+	invoking_user="$(get_invoking_user)"
+	invoking_home="$(get_user_home "${invoking_user}")"
 	config_dir="${invoking_home}/printer_data/config"
 	theme_dir="${config_dir}/.theme"
 	navi_json="${theme_dir}/navi.json"
@@ -251,6 +373,7 @@ print_success() {
 	log "Service: ${SERVICE_NAME}"
 	log "UI URL: http://${ip:-<printer-ip>}/freedi-macros/"
 	log "Local API check: curl http://127.0.0.1:8000/api/status"
+	log "Moonraker update manager entry installed for: ${APP_NAME}"
 }
 
 main() {
@@ -259,21 +382,29 @@ main() {
 	command -v systemctl >/dev/null 2>&1 || die "systemctl is required"
 	command -v nginx >/dev/null 2>&1 || die "nginx is required"
 	command -v curl >/dev/null 2>&1 || die "curl is required"
+	command -v python3 >/dev/null 2>&1 || die "python3 is required"
 
-	local repo_root
+	local repo_root invoking_user invoking_home
 	repo_root="$(detect_repo_root)"
 	validate_repo_root "${repo_root}"
+	invoking_user="$(get_invoking_user)"
+	invoking_home="$(get_user_home "${invoking_user}")"
+	[ -n "${invoking_home}" ] || die "Could not determine home directory for ${invoking_user}"
 
-	local nginx_conf
+	local nginx_conf moonraker_conf
 	nginx_conf="$(detect_nginx_conf)"
+	moonraker_conf="$(detect_moonraker_conf "${invoking_home}")"
 
 	log "Using repository: ${repo_root}"
 	log "Using nginx config: ${nginx_conf}"
+	log "Using moonraker config: ${moonraker_conf}"
 
 	write_service_file "${repo_root}"
 	patch_nginx_config "${nginx_conf}"
+	write_moonraker_update_manager_entry "${repo_root}" "${moonraker_conf}"
 	enable_and_start_services
 	wait_for_api
+	reload_moonraker_service
 	add_mainsail_nav_link
 
 	print_success "${repo_root}"
