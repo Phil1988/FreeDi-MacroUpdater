@@ -1,0 +1,209 @@
+{
+  "header": {
+    "eyebrow": "Mantenimiento FreeDi",
+    "title": "Actualizador de macros FreeDi",
+    "subtitle": "Revisa los cambios de macros en el repositorio, elige qué actualizar y mantén copias de seguridad locales.",
+    "chip": {
+      "activeScan": "Análisis activo",
+      "selectedChanges": "Cambios seleccionados",
+      "language": "Idioma",
+      "none": "Ninguno"
+    }
+  },
+  "status": {
+    "kicker": "Estado",
+    "heading": "Resumen de la impresora",
+    "refresh": "Actualizar estado",
+    "loading": "Cargando…",
+    "printerModel": "Modelo de impresora",
+    "printerNotDetected": "No detectado",
+    "printerModelNote": "El modelo se lee desde freedi.cfg.",
+    "freediConfig": "Configuración FreeDi",
+    "freediConfigNote": "Necesario para detectar el modelo de impresora.",
+    "macrosCfg": "macros.cfg",
+    "macrosCfgNote": "Las actualizaciones y restauraciones escriben en este archivo.",
+    "tempCache": "Caché temporal",
+    "backupDir": "Directorio de copias de seguridad"
+  },
+  "actions": {
+    "kicker": "Acciones",
+    "heading": "Flujo de actualización",
+    "scan": "Buscar actualizaciones",
+    "apply": "Aplicar cambios seleccionados",
+    "cleanCache": "Limpiar caché temporal",
+    "note": "Siempre se crea una copia de seguridad antes de escribir en macros.cfg."
+  },
+  "summary": {
+    "kicker": "Resumen del análisis",
+    "heading": "Cambios listos para revisar",
+    "modified": "Modificados",
+    "new": "Nuevos",
+    "warnings": "Avisos"
+  },
+  "modified": {
+    "kicker": "Macros modificadas",
+    "heading": "Revisar macros existentes"
+  },
+  "additions": {
+    "kicker": "Nuevas macros",
+    "heading": "Revisar nuevas adiciones"
+  },
+  "backups": {
+    "kicker": "Copias de seguridad",
+    "heading": "Restaurar copias guardadas de macros.cfg",
+    "selectLabel": "Copias disponibles",
+    "refresh": "Actualizar copias",
+    "restore": "Restaurar copia seleccionada",
+    "noBackupsOption": "No se encontraron copias",
+    "noBackupsTitle": "No hay copias disponibles",
+    "noBackupsMessage": "Aparecerá una copia aquí tras la primera aplicación o restauración.",
+    "chooseTitle": "Elegir una copia",
+    "chooseMessage": "Al seleccionar una copia se muestra cuándo se creó y su tamaño.",
+    "created": "Creada",
+    "size": "Tamaño",
+    "optionFormat": "{timestamp} – {name}"
+  },
+  "modal": {
+    "title": "Backend inaccesible",
+    "message": "No se puede conectar con el servicio backend. Comprueba que el servicio de actualización y el proxy nginx estén en ejecución.",
+    "note": "La interfaz está en pausa hasta que haya conexión con el backend.",
+    "retry": "Reintentar conexión"
+  },
+  "bool": {
+    "ready": "Listo",
+    "missing": "Falta"
+  },
+  "fmt": {
+    "unknown": "Desconocido"
+  },
+  "macro": {
+    "modifiedDesc": "Esta macro existe localmente y difiere de la versión del repositorio.",
+    "newDesc": "Esta macro no existe localmente y puede añadirse.",
+    "version": "Versión",
+    "source": "Fuente"
+  },
+  "diff": {
+    "reviewLink": "Ver diferencias",
+    "noLines": "No se devolvieron líneas de diff legibles."
+  },
+  "warning": {
+    "skipped": "{name} fue omitida",
+    "checksumMismatch": "El contenido descargado no coincide con la suma de comprobación del manifiesto.",
+    "sourcePrefix": "Fuente: {path}",
+    "unknownReason": "Aviso desconocido"
+  },
+  "scan": {
+    "initialEmpty": {
+      "title": "Aún no hay resultados",
+      "modifiedMessage": "Ejecuta un análisis para ver qué macros locales difieren del repositorio.",
+      "newMessage": "Ejecuta un análisis para ver qué macros del repositorio pueden añadirse."
+    },
+    "noModified": {
+      "title": "No se encontraron macros modificadas",
+      "message": "Tus macros locales ya coinciden con las versiones del repositorio comprobadas."
+    },
+    "noNew": {
+      "title": "No se encontraron macros nuevas",
+      "message": "No hay macros del repositorio para añadir al modelo detectado."
+    },
+    "errorEmpty": {
+      "modifiedTitle": "No hay macros modificadas para mostrar",
+      "newTitle": "No hay macros nuevas para mostrar",
+      "message": "Ejecuta otro análisis una vez resuelto el error."
+    }
+  },
+  "result": {
+    "scanStarted": {
+      "title": "Buscando actualizaciones",
+      "detail": "Comparando macros locales con el manifiesto del repositorio."
+    },
+    "scanComplete": {
+      "title": "Análisis completado",
+      "noDiff": "No se encontraron diferencias para el modelo de impresora actual.",
+      "diffSummary": "{modifiedCount} macros modificadas y {newCount} nuevas están listas para revisar.",
+      "warningsPending": "{warningCount} avisos deben atenderse antes de actualizar esas macros.",
+      "allReady": "Todos los cambios devueltos están listos para seleccionar."
+    },
+    "scanFailed": {
+      "title": "Análisis fallido",
+      "default": "El backend no pudo completar el análisis."
+    },
+    "scanInvalidated": {
+      "title": "Ejecuta un nuevo análisis antes de aplicar más cambios"
+    },
+    "applyNoScan": {
+      "title": "Sin análisis activo",
+      "detail": "Ejecuta un nuevo análisis antes de aplicar cambios."
+    },
+    "applyNothingSelected": {
+      "title": "Nada seleccionado",
+      "detail": "Elige al menos una macro antes de aplicar los cambios."
+    },
+    "applyFailed": {
+      "title": "Error al aplicar",
+      "default": "El backend rechazó las actualizaciones seleccionadas."
+    },
+    "applySuccess": {
+      "title": "Cambios seleccionados aplicados",
+      "macros": "{count} cambios de macros se escribieron en macros.cfg.",
+      "backup": "Copia de seguridad creada en {path}."
+    },
+    "cacheCleanupFailed": {
+      "title": "Error al limpiar la caché",
+      "default": "El backend no pudo terminar la limpieza de la caché."
+    },
+    "cacheCleanupSuccess": {
+      "title": "Caché temporal limpiada",
+      "files": "Se eliminaron {files} archivos y {dirs} directorios.",
+      "bytes": "{freed} liberados, {remaining} aún en caché.",
+      "scans": "{removed} sesiones de análisis obsoletas eliminadas, {remainingScans} siguen activas."
+    },
+    "restoreNoBackup": {
+      "title": "Sin copia seleccionada",
+      "detail": "Elige una copia antes de restaurar."
+    },
+    "restoreConfirm": "¿Restaurar la copia {name}? El archivo macros.cfg actual se respaldará primero.",
+    "restoreFailed": {
+      "title": "Error al restaurar",
+      "default": "No se pudo restaurar la copia de seguridad."
+    },
+    "restoreSuccess": {
+      "title": "Copia restaurada",
+      "restored": "{name} se restauró en macros.cfg.",
+      "safety": "El macros.cfg actual se preservó como {path}.",
+      "noSafety": "No se devolvió la ruta de la copia de seguridad de seguridad."
+    },
+    "statusRefreshFailed": {
+      "title": "Error al actualizar el estado",
+      "default": "El backend no devolvió datos de estado."
+    },
+    "backupRefreshFailed": {
+      "title": "Error al actualizar las copias",
+      "default": "No se pudieron cargar las copias de seguridad."
+    },
+    "retrying": {
+      "title": "Reintentando conexión con el backend",
+      "detail": "Comprobando disponibilidad del servicio…"
+    },
+    "backendRestored": {
+      "title": "Conexión con el backend restablecida",
+      "detail": "La interfaz está activa de nuevo."
+    },
+    "backendUnreachable": {
+      "title": "Backend inaccesible"
+    },
+    "usingBuiltinDefaults": {
+      "title": "Usando valores predeterminados de limpieza integrados"
+    },
+    "configError": {
+      "default": "El backend no pudo proporcionar la configuración de la aplicación."
+    },
+    "backendUnavailableFetch": {
+      "message": "No se puede conectar con el servicio backend. Comprueba que el servicio de actualización y el proxy nginx estén en ejecución."
+    },
+    "backendGateway": {
+      "message": "El servicio backend no es accesible. Comprueba que el servicio de actualización esté en ejecución y sea accesible a través de nginx."
+    },
+    "backendBadResponse": "Respuesta del servidor inesperada (HTTP {status}). Comprueba que el proxy nginx esté configurado correctamente y el servicio esté en ejecución."
+  }
+}

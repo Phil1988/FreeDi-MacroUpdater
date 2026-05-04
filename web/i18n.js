@@ -17,7 +17,7 @@
   'use strict';
 
   const STORAGE_KEY = 'freedi_lang';
-  const SUPPORTED = ['en', 'de', 'fr'];
+  const SUPPORTED = ['en', 'de', 'fr', 'es', 'it', 'pt', 'ru'];
   const FALLBACK = 'en';
 
   let _locale = {};    // strings for the active language
