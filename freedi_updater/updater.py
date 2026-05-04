@@ -30,6 +30,7 @@ from typing import Any, TypedDict
 from .config import RuntimePaths, read_printer_model
 from .git_source import (
     ManifestMacro,
+    SourceError,
     fetch_macro_json,
     fetch_manifest,
     iter_manifest_macros,
@@ -530,7 +531,17 @@ class UpdaterService:
         local_content = self.paths.macros_cfg.read_text(encoding="utf-8")
         local_macros = parse_macros_from_cfg(local_content)
 
-        manifest = fetch_manifest(printer_model)
+        try:
+            manifest = fetch_manifest(printer_model)
+        except SourceError as exc:
+            msg = str(exc)
+            if "404" in msg:
+                raise SourceError(
+                    f"Printer model '{printer_model}' was not found in the update repository. "
+                    "Check that the model name in freedi.cfg is correct and that updates are "
+                    "available for it."
+                ) from exc
+            raise
         modified: list[dict[str, Any]] = []
         new_macros: list[dict[str, Any]] = []
         warnings: list[dict[str, Any]] = []

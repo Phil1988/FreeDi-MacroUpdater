@@ -18,6 +18,7 @@ from wsgiref.simple_server import make_server
 from wsgiref.util import setup_testing_defaults
 
 from .config import default_runtime_paths
+from .git_source import SourceError
 from .updater import UpdaterService
 
 service = UpdaterService(default_runtime_paths())
@@ -316,6 +317,8 @@ def app(environ, start_response):
 
     except ValueError as exc:
         return _error_response(start_response, "400 Bad Request", str(exc))
+    except SourceError as exc:
+        return _error_response(start_response, "422 Unprocessable Entity", str(exc))
     except Exception:  # pragma: no cover
         return _error_response(start_response, "500 Internal Server Error", "internal server error")
 
