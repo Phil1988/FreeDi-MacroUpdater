@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Jürgen Herrmann -->
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+
 # FreeDi-MacroUpdater
 
 Lightweight macro updater for FreeDi printers, with a web UI that integrates into Mainsail.
@@ -79,11 +82,19 @@ Server listens on `0.0.0.0:8000`.
 ## API Endpoints
 
 - `GET /api/status`
+- `GET /api/config`
 - `POST /api/scan`
 - `POST /api/apply`
 - `POST /api/cache/cleanup`
 - `GET /api/backups`
 - `POST /api/backups/restore`
+
+## Frontend Contract
+
+- `web/app.js` expects the IDs defined in `web/index.html` to remain stable. The frontend boot sequence will now fail fast if required elements are removed or renamed.
+- `GET /api/config` provides the cleanup defaults used by the browser UI, so server-side defaults stay authoritative instead of being duplicated in the client.
+- `POST /api/scan` must continue returning `scan_id`, `modified`, `new`, and `warnings`. The frontend normalizes missing arrays to empty arrays, but it still depends on those top-level keys.
+- `POST /api/apply`, `POST /api/cache/cleanup`, and `POST /api/backups/restore` are expected to return JSON for both success and error paths.
 
 ## Project Structure
 

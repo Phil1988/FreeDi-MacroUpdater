@@ -65,6 +65,26 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status["code"], "200 OK")
         self.assertEqual(json.loads(body.decode("utf-8")), {"ok": True})
 
+    def test_config_endpoint(self):
+        environ = {
+            "REQUEST_METHOD": "GET",
+            "PATH_INFO": "/api/config",
+            "wsgi.input": io.BytesIO(b""),
+            "CONTENT_LENGTH": "0",
+        }
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+            status["headers"] = headers
+
+        body = b"".join(app(environ, start_response))
+        decoded = json.loads(body.decode("utf-8"))
+
+        self.assertEqual(status["code"], "200 OK")
+        self.assertEqual(decoded["cleanup_defaults"]["ttl_days"], 14)
+        self.assertEqual(decoded["cleanup_defaults"]["scan_ttl_minutes"], 30)
+
     def test_backups_list_endpoint(self):
         environ = {
             "REQUEST_METHOD": "GET",
@@ -228,6 +248,26 @@ class ServerTests(unittest.TestCase):
 
         self.assertEqual(status["code"], "400 Bad Request")
         self.assertIn("action", decoded["error"])
+
+    def test_unhandled_errors_return_generic_server_message(self):
+        environ = {
+            "REQUEST_METHOD": "GET",
+            "PATH_INFO": "/api/status",
+            "wsgi.input": io.BytesIO(b""),
+            "CONTENT_LENGTH": "0",
+        }
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+            status["headers"] = headers
+
+        with patch("freedi_updater.server.service.status", side_effect=RuntimeError("boom")):
+            body = b"".join(app(environ, start_response))
+
+        decoded = json.loads(body.decode("utf-8"))
+        self.assertEqual(status["code"], "500 Internal Server Error")
+        self.assertEqual(decoded["error"], "internal server error")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,19 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+"""Small WSGI application serving the UI and JSON API endpoints.
+
+The API intentionally keeps request/response validation close to the route handlers so the
+contract is visible in one place for maintainers and test authors.
+"""
+
 from __future__ import annotations
 
 import json
 import mimetypes
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable, Mapping, TypedDict
 from wsgiref.simple_server import make_server
 from wsgiref.util import setup_testing_defaults
 
@@ -19,11 +27,59 @@ MAX_BODY_BYTES = 256 * 1024
 MAX_STATIC_BYTES = 4 * 1024 * 1024
 
 
+class CleanupDefaults(TypedDict):
+    ttl_days: int
+    max_bytes: int
+    scan_max_entries: int
+    scan_ttl_minutes: int
+
+
+class ConfigPayload(TypedDict):
+    cleanup_defaults: CleanupDefaults
+
+
+class ApplyUpdate(TypedDict):
+    name: str
+    action: str
+
+
+class ErrorPayload(TypedDict):
+    error: str
+
+
+RouteHandler = Callable[[Any, Any], list[bytes]]
+
+
+@dataclass(frozen=True)
+class RouteMatch:
+    method: str
+    path: str
+    handler: RouteHandler
+
+
+DEFAULT_CLEANUP_DEFAULTS: CleanupDefaults = {
+    "ttl_days": 14,
+    "max_bytes": 50 * 1024 * 1024,
+    "scan_max_entries": 20,
+    "scan_ttl_minutes": 30,
+}
+
 def _read_json_body(environ) -> dict:
-    body_len = int(environ.get("CONTENT_LENGTH") or "0")
+    """Read a bounded JSON object request body from the WSGI environment."""
+
+    raw_length = environ.get("CONTENT_LENGTH") or "0"
+    try:
+        body_len = int(raw_length)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid Content-Length") from exc
     if body_len < 0 or body_len > MAX_BODY_BYTES:
         raise ValueError("Invalid request size")
-    body = environ["wsgi.input"].read(body_len) if body_len else b"{}"
+
+    body_stream = environ.get("wsgi.input")
+    if body_stream is None:
+        raise ValueError("Missing request body stream")
+
+    body = body_stream.read(body_len) if body_len else b"{}"
     try:
         payload = json.loads(body.decode("utf-8"))
     except json.JSONDecodeError as exc:
@@ -44,7 +100,9 @@ def _get_bounded_int(payload: dict, key: str, default: int, min_value: int, max_
     return parsed
 
 
-def _validate_apply_payload(payload: dict) -> tuple[str, list[dict]]:
+def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpdate]]:
+    """Validate the apply request shape expected by `UpdaterService.apply`."""
+
     scan_id = payload.get("scan_id", "")
     if not isinstance(scan_id, str) or not scan_id.strip():
         raise ValueError("scan_id must be a non-empty string")
@@ -54,6 +112,7 @@ def _validate_apply_payload(payload: dict) -> tuple[str, list[dict]]:
         raise ValueError("updates must be an array")
 
     allowed_actions = {"update", "add"}
+    validated_updates: list[ApplyUpdate] = []
     for idx, item in enumerate(updates):
         if not isinstance(item, dict):
             raise ValueError(f"updates[{idx}] must be an object")
@@ -65,10 +124,25 @@ def _validate_apply_payload(payload: dict) -> tuple[str, list[dict]]:
         if not isinstance(action, str) or action not in allowed_actions:
             raise ValueError(f"updates[{idx}].action must be one of: add, update")
 
-    return scan_id, updates
+        validated_updates.append({"name": name, "action": action})
+
+    return scan_id, validated_updates
 
 
-def _json_response(start_response, status: str, payload: dict):
+def _cleanup_defaults_payload() -> ConfigPayload:
+    """Return server-owned defaults that the frontend can reuse safely."""
+
+    return {
+        "cleanup_defaults": {
+            "ttl_days": DEFAULT_CLEANUP_DEFAULTS["ttl_days"],
+            "max_bytes": DEFAULT_CLEANUP_DEFAULTS["max_bytes"],
+            "scan_max_entries": DEFAULT_CLEANUP_DEFAULTS["scan_max_entries"],
+            "scan_ttl_minutes": DEFAULT_CLEANUP_DEFAULTS["scan_ttl_minutes"],
+        }
+    }
+
+
+def _json_response(start_response, status: str, payload: Mapping[str, Any]):
     body = json.dumps(payload).encode("utf-8")
     headers = [
         ("Content-Type", "application/json; charset=utf-8"),
@@ -79,7 +153,13 @@ def _json_response(start_response, status: str, payload: dict):
     return [body]
 
 
+def _error_response(start_response, status: str, message: str):
+    return _json_response(start_response, status, {"error": message})
+
+
 def _serve_static_file(start_response, method: str, file_path: Path):
+    """Serve a bounded static asset and return an empty body for HEAD requests."""
+
     if not file_path.exists() or not file_path.is_file():
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Not found"]
@@ -123,81 +203,121 @@ def _serve_ui(environ, start_response, path: str, method: str):
     return _serve_static_file(start_response, method, candidate)
 
 
+def _handle_status(environ, start_response):
+    return _json_response(start_response, "200 OK", service.status())
+
+
+def _handle_config(environ, start_response):
+    return _json_response(start_response, "200 OK", _cleanup_defaults_payload())
+
+
+def _handle_backups(environ, start_response):
+    return _json_response(start_response, "200 OK", {"backups": service.list_backups()})
+
+
+def _handle_scan(environ, start_response):
+    scan = service.scan()
+    return _json_response(
+        start_response,
+        "200 OK",
+        {
+            "scan_id": scan.scan_id,
+            "printer_model": scan.printer_model,
+            "modified": scan.modified,
+            "new": scan.new,
+            "warnings": scan.warnings,
+        },
+    )
+
+
+def _handle_apply(environ, start_response):
+    payload = _read_json_body(environ)
+    scan_id, updates = _validate_apply_payload(payload)
+    result = service.apply(
+        scan_id=scan_id,
+        updates=[{"name": item["name"], "action": item["action"]} for item in updates],
+    )
+    return _json_response(start_response, "200 OK", result)
+
+
+def _handle_cleanup_cache(environ, start_response):
+    payload = _read_json_body(environ)
+    defaults = DEFAULT_CLEANUP_DEFAULTS
+    ttl_days = _get_bounded_int(payload, "ttl_days", defaults["ttl_days"], 1, 365)
+    max_bytes = _get_bounded_int(
+        payload,
+        "max_bytes",
+        defaults["max_bytes"],
+        1 * 1024 * 1024,
+        200 * 1024 * 1024,
+    )
+    scan_max_entries = _get_bounded_int(
+        payload,
+        "scan_max_entries",
+        defaults["scan_max_entries"],
+        1,
+        200,
+    )
+    scan_ttl_minutes = _get_bounded_int(
+        payload,
+        "scan_ttl_minutes",
+        defaults["scan_ttl_minutes"],
+        1,
+        24 * 60,
+    )
+    temp_result = service.cleanup_temp_cache(ttl_days=ttl_days, max_bytes=max_bytes)
+    scan_result = service.cleanup_scan_cache(
+        max_entries=scan_max_entries,
+        ttl_minutes=scan_ttl_minutes,
+    )
+    result = {
+        **temp_result,
+        "scan_removed": scan_result["removed"],
+        "scan_remaining": scan_result["remaining"],
+    }
+    return _json_response(start_response, "200 OK", result)
+
+
+def _handle_restore_backup(environ, start_response):
+    payload = _read_json_body(environ)
+    backup_name = payload.get("backup_name", "")
+    result = service.restore_backup(backup_name)
+    return _json_response(start_response, "200 OK", result)
+
+
+ROUTES = (
+    RouteMatch("GET", "/api/status", _handle_status),
+    RouteMatch("GET", "/api/config", _handle_config),
+    RouteMatch("GET", "/api/backups", _handle_backups),
+    RouteMatch("POST", "/api/scan", _handle_scan),
+    RouteMatch("POST", "/api/apply", _handle_apply),
+    RouteMatch("POST", "/api/cache/cleanup", _handle_cleanup_cache),
+    RouteMatch("POST", "/api/backups/restore", _handle_restore_backup),
+)
+
+
 def app(environ, start_response):
+    """Route API requests and fall back to serving the embedded web UI."""
+
     setup_testing_defaults(environ)
 
     method = environ.get("REQUEST_METHOD", "GET")
     path = environ.get("PATH_INFO", "/")
 
     try:
-        if method == "GET" and path == "/api/status":
-            return _json_response(start_response, "200 OK", service.status())
-
-        if method == "GET" and path == "/api/backups":
-            return _json_response(start_response, "200 OK", {"backups": service.list_backups()})
-
-        if method == "POST" and path == "/api/scan":
-            scan = service.scan()
-            return _json_response(
-                start_response,
-                "200 OK",
-                {
-                    "scan_id": scan.scan_id,
-                    "printer_model": scan.printer_model,
-                    "modified": scan.modified,
-                    "new": scan.new,
-                    "warnings": scan.warnings,
-                },
-            )
-
-        if method == "POST" and path == "/api/apply":
-            payload = _read_json_body(environ)
-            scan_id, updates = _validate_apply_payload(payload)
-            result = service.apply(
-                scan_id=scan_id,
-                updates=updates,
-            )
-            return _json_response(start_response, "200 OK", result)
-
-        if method == "POST" and path == "/api/cache/cleanup":
-            payload = _read_json_body(environ)
-            ttl_days = _get_bounded_int(payload, "ttl_days", 14, 1, 365)
-            max_bytes = _get_bounded_int(
-                payload,
-                "max_bytes",
-                50 * 1024 * 1024,
-                1 * 1024 * 1024,
-                200 * 1024 * 1024,
-            )
-            scan_max_entries = _get_bounded_int(payload, "scan_max_entries", 20, 1, 200)
-            scan_ttl_minutes = _get_bounded_int(payload, "scan_ttl_minutes", 30, 1, 24 * 60)
-            temp_result = service.cleanup_temp_cache(ttl_days=ttl_days, max_bytes=max_bytes)
-            scan_result = service.cleanup_scan_cache(
-                max_entries=scan_max_entries,
-                ttl_minutes=scan_ttl_minutes,
-            )
-            result = {
-                **temp_result,
-                "scan_removed": scan_result["removed"],
-                "scan_remaining": scan_result["remaining"],
-            }
-            return _json_response(start_response, "200 OK", result)
-
-        if method == "POST" and path == "/api/backups/restore":
-            payload = _read_json_body(environ)
-            backup_name = payload.get("backup_name", "")
-            result = service.restore_backup(backup_name)
-            return _json_response(start_response, "200 OK", result)
+        for route in ROUTES:
+            if method == route.method and path == route.path:
+                return route.handler(environ, start_response)
 
         if method in {"GET", "HEAD"} and not path.startswith("/api/"):
             return _serve_ui(environ, start_response, path, method)
 
-        return _json_response(start_response, "404 Not Found", {"error": "not found"})
+        return _error_response(start_response, "404 Not Found", "not found")
 
     except ValueError as exc:
-        return _json_response(start_response, "400 Bad Request", {"error": str(exc)})
-    except Exception as exc:  # pragma: no cover
-        return _json_response(start_response, "500 Internal Server Error", {"error": str(exc)})
+        return _error_response(start_response, "400 Bad Request", str(exc))
+    except Exception:  # pragma: no cover
+        return _error_response(start_response, "500 Internal Server Error", "internal server error")
 
 
 def run(host: str = "0.0.0.0", port: int = 8000) -> None:

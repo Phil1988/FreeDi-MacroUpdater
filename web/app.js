@@ -2,26 +2,93 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
-const statusEl = document.getElementById('status');
-const modifiedEl = document.getElementById('modified');
-const newEl = document.getElementById('new');
-const resultEl = document.getElementById('result');
-const backupSelectEl = document.getElementById('backup-select');
-const warningsEl = document.getElementById('warnings');
-const backupMetaEl = document.getElementById('backup-meta');
-const countModifiedEl = document.getElementById('count-modified');
-const countNewEl = document.getElementById('count-new');
-const countWarningsEl = document.getElementById('count-warnings');
-const currentScanEl = document.getElementById('current-scan');
-const selectedCountEl = document.getElementById('selected-count');
+/*
+ * The frontend is intentionally framework-free, so the main maintainability guardrails are:
+ * 1) keep all required DOM nodes in one place, 2) keep mutable UI state in one object, and
+ * 3) prefer server-provided defaults over repeating backend constants in the browser.
+ */
+const CONFIG = {
+  KNOWN_BASE_PATH: '/freedi-macros',
+  PAGE_RELOAD_DELAY_MS: 350,
+  CLEANUP_DEFAULTS: {
+    ttl_days: 14,
+    max_bytes: 50 * 1024 * 1024,
+    scan_max_entries: 20,
+    scan_ttl_minutes: 30,
+  },
+};
 
-const selected = new Map();
-let backupIndex = [];
-let currentScanId = null;
-let busyCount = 0;
+const DEFAULT_STATUS = {
+  freedi_cfg_exists: false,
+  macros_cfg_exists: false,
+  temp_dir: 'Unknown',
+  backup_dir: 'Unknown',
+  scan_cache_entries: 0,
+  scan_cache_pruned: 0,
+  printer_model: null,
+  printer_model_error: null,
+};
 
+/**
+ * Resolve a required DOM element by ID and fail fast if the contract is broken.
+ *
+ * @param {string} id - DOM id expected to exist in index.html.
+ * @returns {HTMLElement}
+ */
+function getRequiredElement(id) {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing required element: ${id}`);
+  }
+  return element;
+}
+
+const elements = {
+  status: getRequiredElement('status'),
+  modified: getRequiredElement('modified'),
+  additions: getRequiredElement('new'),
+  result: getRequiredElement('result'),
+  backupSelect: getRequiredElement('backup-select'),
+  warnings: getRequiredElement('warnings'),
+  backupMeta: getRequiredElement('backup-meta'),
+  countModified: getRequiredElement('count-modified'),
+  countNew: getRequiredElement('count-new'),
+  countWarnings: getRequiredElement('count-warnings'),
+  currentScan: getRequiredElement('current-scan'),
+  selectedCount: getRequiredElement('selected-count'),
+  refreshStatus: getRequiredElement('refresh-status'),
+  scan: getRequiredElement('scan'),
+  apply: getRequiredElement('apply'),
+  cleanupCache: getRequiredElement('cleanup-cache'),
+  refreshBackups: getRequiredElement('refresh-backups'),
+  restoreBackup: getRequiredElement('restore-backup'),
+};
+
+const actionButtons = [
+  elements.refreshStatus,
+  elements.scan,
+  elements.apply,
+  elements.cleanupCache,
+  elements.refreshBackups,
+  elements.restoreBackup,
+];
+
+const appState = {
+  selected: new Map(),
+  backupIndex: [],
+  currentScanId: null,
+  busyCount: 0,
+  cleanupDefaults: { ...CONFIG.CLEANUP_DEFAULTS },
+};
+
+/**
+ * Detect the deployment base path from the current location.
+ *
+ * @returns {string} Empty string for root deployments or the known prefixed path.
+ */
 function detectBasePath() {
-  const knownPrefix = '/freedi-macros';
+  // The app can run either at `/` during development or under `/freedi-macros` via nginx.
+  const knownPrefix = CONFIG.KNOWN_BASE_PATH;
   const path = (window.location.pathname || '').replace(/\/+$/, '');
   if (path === knownPrefix || path.startsWith(`${knownPrefix}/`)) {
     return knownPrefix;
@@ -31,43 +98,87 @@ function detectBasePath() {
 
 const basePath = detectBasePath();
 
+/**
+ * Build an API URL path that works for both root and prefixed deployments.
+ *
+ * @param {string} path - Endpoint suffix such as '/status'.
+ * @returns {string}
+ */
 function buildApiPath(path) {
   return `${basePath}/api${path}`;
 }
 
-const actionButtons = [
-  document.getElementById('refresh-status'),
-  document.getElementById('scan'),
-  document.getElementById('apply'),
-  document.getElementById('cleanup-cache'),
-  document.getElementById('refresh-backups'),
-  document.getElementById('restore-backup'),
-];
-
+/**
+ * Toggle all action buttons between interactive and disabled states.
+ *
+ * @param {boolean} isBusy - Whether UI actions should be disabled.
+ */
 function setBusy(isBusy) {
   for (const button of actionButtons) {
     button.disabled = isBusy;
   }
 }
 
+/**
+ * Increment the busy counter and disable actionable controls.
+ */
 function beginBusy() {
-  busyCount += 1;
+  appState.busyCount += 1;
   setBusy(true);
 }
 
+/**
+ * Decrement the busy counter and re-enable controls when no actions remain.
+ */
 function endBusy() {
-  busyCount = Math.max(0, busyCount - 1);
-  setBusy(busyCount > 0);
+  appState.busyCount = Math.max(0, appState.busyCount - 1);
+  setBusy(appState.busyCount > 0);
 }
 
+/**
+ * Remove all child content from a container element.
+ *
+ * @param {Element} element - Target container.
+ */
 function clearElement(element) {
   element.innerHTML = '';
 }
 
+/**
+ * Create a DOM element with optional class and text payload.
+ *
+ * @param {string} tagName - HTML tag name.
+ * @param {string} [className] - Optional class name string.
+ * @param {string} [textContent] - Optional text content.
+ * @returns {HTMLElement}
+ */
+function createElement(tagName, className, textContent) {
+  const element = document.createElement(tagName);
+  if (className) {
+    element.className = className;
+  }
+  if (textContent !== undefined) {
+    element.textContent = textContent;
+  }
+  return element;
+}
+
+/**
+ * Format a boolean-like value for status tiles.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
 function formatBool(value) {
   return value ? 'Ready' : 'Missing';
 }
 
+/**
+ * Format byte counts into human readable units.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
 function formatBytes(value) {
   if (typeof value !== 'number' || Number.isNaN(value)) {
     return 'Unknown';
@@ -81,6 +192,12 @@ function formatBytes(value) {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * Format backend timestamps for display in the current locale.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
 function formatTimestamp(value) {
   if (!value) {
     return 'Unknown';
@@ -92,87 +209,253 @@ function formatTimestamp(value) {
   return date.toLocaleString();
 }
 
+/**
+ * Recompute and render how many macros are currently selected for apply.
+ */
 function updateSelectionCount() {
   let count = 0;
-  for (const action of selected.values()) {
+  for (const action of appState.selected.values()) {
     if (action) {
       count += 1;
     }
   }
-  selectedCountEl.textContent = String(count);
+  elements.selectedCount.textContent = String(count);
 }
 
+/**
+ * Render the currently active scan ID.
+ *
+ * @param {string | null} scanId
+ */
 function updateCurrentScan(scanId) {
-  currentScanEl.textContent = scanId || 'None';
+  elements.currentScan.textContent = scanId || 'None';
 }
 
+/**
+ * Clear selected update actions and reset the selection counter.
+ */
+function resetSelectionState() {
+  appState.selected.clear();
+  updateSelectionCount();
+}
+
+/**
+ * Persist and render the active scan ID.
+ *
+ * @param {string | null} scanId
+ */
+function setActiveScan(scanId) {
+  appState.currentScanId = scanId;
+  updateCurrentScan(scanId);
+}
+
+/**
+ * Run an async action while maintaining the shared busy-state lifecycle.
+ *
+ * @template T
+ * @param {() => Promise<T>} action
+ * @returns {Promise<T>}
+ */
+async function withBusyAction(action) {
+  beginBusy();
+  try {
+    return await action();
+  } finally {
+    endBusy();
+  }
+}
+
+/**
+ * Normalize cleanup defaults from server config into safe integer values.
+ *
+ * @param {unknown} payload
+ * @returns {{ttl_days: number, max_bytes: number, scan_max_entries: number, scan_ttl_minutes: number}}
+ */
+function normalizeCleanupDefaults(payload) {
+  const defaults = payload && typeof payload === 'object' ? payload : {};
+  return {
+    ttl_days: Number.isInteger(defaults.ttl_days) ? defaults.ttl_days : CONFIG.CLEANUP_DEFAULTS.ttl_days,
+    max_bytes: Number.isInteger(defaults.max_bytes) ? defaults.max_bytes : CONFIG.CLEANUP_DEFAULTS.max_bytes,
+    scan_max_entries: Number.isInteger(defaults.scan_max_entries)
+      ? defaults.scan_max_entries
+      : CONFIG.CLEANUP_DEFAULTS.scan_max_entries,
+    scan_ttl_minutes: Number.isInteger(defaults.scan_ttl_minutes)
+      ? defaults.scan_ttl_minutes
+      : CONFIG.CLEANUP_DEFAULTS.scan_ttl_minutes,
+  };
+}
+
+/**
+ * Normalize status endpoint data into a stable frontend shape.
+ *
+ * @param {unknown} payload
+ * @returns {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, scan_cache_entries: number, scan_cache_pruned: number, printer_model: string | null, printer_model_error: string | null}}
+ */
+function normalizeStatusData(payload) {
+  const data = payload && typeof payload === 'object' ? payload : {};
+  return {
+    freedi_cfg_exists: Boolean(data.freedi_cfg_exists),
+    macros_cfg_exists: Boolean(data.macros_cfg_exists),
+    temp_dir: typeof data.temp_dir === 'string' ? data.temp_dir : DEFAULT_STATUS.temp_dir,
+    backup_dir: typeof data.backup_dir === 'string' ? data.backup_dir : DEFAULT_STATUS.backup_dir,
+    scan_cache_entries: Number.isInteger(data.scan_cache_entries) ? data.scan_cache_entries : DEFAULT_STATUS.scan_cache_entries,
+    scan_cache_pruned: Number.isInteger(data.scan_cache_pruned) ? data.scan_cache_pruned : DEFAULT_STATUS.scan_cache_pruned,
+    printer_model: typeof data.printer_model === 'string' ? data.printer_model : DEFAULT_STATUS.printer_model,
+    printer_model_error: typeof data.printer_model_error === 'string'
+      ? data.printer_model_error
+      : DEFAULT_STATUS.printer_model_error,
+  };
+}
+
+/**
+ * Normalize backup list payload entries before rendering.
+ *
+ * @param {unknown} backups
+ * @returns {Array<{name: string, modified: unknown, size: number | null}>}
+ */
+function normalizeBackups(backups) {
+  if (!Array.isArray(backups)) {
+    return [];
+  }
+
+  return backups
+    .filter((backup) => backup && typeof backup === 'object')
+    .map((backup) => ({
+      name: typeof backup.name === 'string' ? backup.name : 'unknown-backup',
+      modified: backup.modified,
+      size: typeof backup.size === 'number' ? backup.size : null,
+    }));
+}
+
+/**
+ * Build a consistent empty-state card used by multiple UI sections.
+ *
+ * @param {string} title
+ * @param {string} message
+ * @returns {HTMLElement}
+ */
 function createEmptyState(title, message) {
-  const box = document.createElement('div');
-  box.className = 'empty-state';
-
-  const heading = document.createElement('h3');
-  heading.className = 'empty-title';
-  heading.textContent = title;
-
-  const body = document.createElement('p');
-  body.textContent = message;
+  const box = createElement('div', 'empty-state');
+  const heading = createElement('h3', 'empty-title', title);
+  const body = createElement('p', '', message);
 
   box.appendChild(heading);
   box.appendChild(body);
   return box;
 }
 
+/**
+ * Build a status tile row for the dashboard header area.
+ *
+ * @param {string} label
+ * @param {string} value
+ * @param {string} stateClass
+ * @param {string} description
+ * @returns {HTMLElement}
+ */
 function createStatusTile(label, value, stateClass, description) {
-  const tile = document.createElement('div');
-  tile.className = 'status-tile';
-
-  const labelEl = document.createElement('span');
-  labelEl.className = 'status-label';
-  labelEl.textContent = label;
-
-  const valueEl = document.createElement('strong');
-  valueEl.className = `status-value ${stateClass}`.trim();
-  valueEl.textContent = value;
+  const tile = createElement('div', 'status-tile');
+  const labelEl = createElement('span', 'status-label', label);
+  const valueEl = createElement('strong', `status-value ${stateClass}`.trim(), value);
 
   tile.appendChild(labelEl);
   tile.appendChild(valueEl);
 
   if (description) {
-    const descriptionEl = document.createElement('p');
-    descriptionEl.className = 'panel-note';
-    descriptionEl.textContent = description;
+    const descriptionEl = createElement('p', 'panel-note', description);
     tile.appendChild(descriptionEl);
   }
 
   return tile;
 }
 
+/**
+ * Build a two-column metadata row for status cards.
+ *
+ * @param {string} label
+ * @param {string} value
+ * @returns {HTMLElement}
+ */
 function createMetaRow(label, value) {
-  const row = document.createElement('div');
-  row.className = 'status-meta-row';
-
-  const labelEl = document.createElement('span');
-  labelEl.className = 'meta-label';
-  labelEl.textContent = label;
-
-  const valueEl = document.createElement('span');
-  valueEl.className = 'status-path';
-  valueEl.textContent = value;
+  const row = createElement('div', 'status-meta-row');
+  const labelEl = createElement('span', 'meta-label', label);
+  const valueEl = createElement('span', 'status-path', value);
 
   row.appendChild(labelEl);
   row.appendChild(valueEl);
   return row;
 }
 
+/**
+ * Build a two-column metadata row for backup details.
+ *
+ * @param {string} label
+ * @param {string} value
+ * @returns {HTMLElement}
+ */
+function createBackupMetaRow(label, value) {
+  const row = createElement('div', 'backup-meta-row');
+  const labelEl = createElement('span', 'meta-label', label);
+  const valueEl = createElement('span', '', value);
+
+  row.appendChild(labelEl);
+  row.appendChild(valueEl);
+  return row;
+}
+
+/**
+ * Build a result message card with heading and detail lines.
+ *
+ * @param {string} cardClass
+ * @param {string} title
+ * @param {string[] | undefined} details
+ * @returns {HTMLElement}
+ */
+function createMessageCard(cardClass, title, details) {
+  const card = createElement('div', cardClass);
+  const heading = createElement('h3', 'result-title', title);
+  card.appendChild(heading);
+
+  for (const detail of details || []) {
+    card.appendChild(createElement('p', '', detail));
+  }
+
+  return card;
+}
+
+/**
+ * Build a warning card for skipped macros from scan results.
+ *
+ * @param {{name?: string, reason?: string, path?: string}} warning
+ * @returns {HTMLElement}
+ */
+function createWarningNotice(warning) {
+  const notice = createElement('div', 'notice notice-warning');
+  const title = createElement('h3', 'notice-title', `${warning.name || 'Macro'} was skipped`);
+  const reason = warning.reason === 'checksum_mismatch'
+    ? 'Downloaded content did not match the manifest checksum.'
+    : (warning.reason || 'Unknown warning');
+  const message = warning.path ? `${reason} Source: ${warning.path}` : reason;
+
+  notice.appendChild(title);
+  notice.appendChild(createElement('p', '', message));
+  return notice;
+}
+
+/**
+ * Render the current backend/runtime status section.
+ *
+ * @param {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, printer_model: string | null, printer_model_error: string | null}} data
+ */
 function renderStatus(data) {
-  clearElement(statusEl);
+  clearElement(elements.status);
 
   const printerModel = data.printer_model || 'Not detected';
   const printerState = data.printer_model_error ? 'is-warning' : (data.printer_model ? 'is-good' : 'is-warning');
   const printerDescription = data.printer_model_error || 'Model is read from freedi.cfg.';
 
-  statusEl.appendChild(createStatusTile('Printer Model', printerModel, printerState, printerDescription));
-  statusEl.appendChild(
+  elements.status.appendChild(createStatusTile('Printer Model', printerModel, printerState, printerDescription));
+  elements.status.appendChild(
     createStatusTile(
       'FreeDi Config',
       formatBool(Boolean(data.freedi_cfg_exists)),
@@ -180,7 +463,7 @@ function renderStatus(data) {
       'Needed to discover the printer model.'
     )
   );
-  statusEl.appendChild(
+  elements.status.appendChild(
     createStatusTile(
       'macros.cfg',
       formatBool(Boolean(data.macros_cfg_exists)),
@@ -193,65 +476,61 @@ function renderStatus(data) {
   meta.className = 'status-tile status-meta-list';
   meta.appendChild(createMetaRow('Temporary cache', data.temp_dir || 'Unknown'));
   meta.appendChild(createMetaRow('Backup directory', data.backup_dir || 'Unknown'));
-  statusEl.appendChild(meta);
+  elements.status.appendChild(meta);
 }
 
+/**
+ * Update summary counters for modified/new/warning macro counts.
+ *
+ * @param {number} modifiedCount
+ * @param {number} newCount
+ * @param {number} warningCount
+ */
 function setCounts(modifiedCount, newCount, warningCount) {
-  countModifiedEl.textContent = String(modifiedCount || 0);
-  countNewEl.textContent = String(newCount || 0);
-  countWarningsEl.textContent = String(warningCount || 0);
+  elements.countModified.textContent = String(modifiedCount || 0);
+  elements.countNew.textContent = String(newCount || 0);
+  elements.countWarnings.textContent = String(warningCount || 0);
 }
 
+/**
+ * Render warning cards from scan warnings.
+ *
+ * @param {unknown} warnings
+ */
 function renderWarnings(warnings) {
-  clearElement(warningsEl);
+  clearElement(elements.warnings);
   const items = Array.isArray(warnings) ? warnings : [];
   if (!items.length) {
     return;
   }
 
   for (const warning of items) {
-    const notice = document.createElement('div');
-    notice.className = 'notice notice-warning';
-
-    const title = document.createElement('h3');
-    title.className = 'notice-title';
-    title.textContent = `${warning.name || 'Macro'} was skipped`;
-
-    const body = document.createElement('p');
-    const reason = warning.reason === 'checksum_mismatch'
-      ? 'Downloaded content did not match the manifest checksum.'
-      : (warning.reason || 'Unknown warning');
-    body.textContent = warning.path ? `${reason} Source: ${warning.path}` : reason;
-
-    notice.appendChild(title);
-    notice.appendChild(body);
-    warningsEl.appendChild(notice);
+    elements.warnings.appendChild(createWarningNotice(warning));
   }
 }
 
+/**
+ * Render a single feedback result card for the latest user action.
+ *
+ * @param {string} kind - success, warning, or error.
+ * @param {string} title
+ * @param {string[] | undefined} details
+ */
 function setResult(kind, title, details) {
-  clearElement(resultEl);
+  clearElement(elements.result);
   if (!title) {
     return;
   }
 
-  const card = document.createElement('div');
-  card.className = `result-card result-card-${kind}`;
-
-  const heading = document.createElement('h3');
-  heading.className = 'result-title';
-  heading.textContent = title;
-  card.appendChild(heading);
-
-  for (const detail of details || []) {
-    const line = document.createElement('p');
-    line.textContent = detail;
-    card.appendChild(line);
-  }
-
-  resultEl.appendChild(card);
+  elements.result.appendChild(createMessageCard(`result-card result-card-${kind}`, title, details));
 }
 
+/**
+ * Parse unified-diff text into typed display rows for the viewer.
+ *
+ * @param {string} diffText
+ * @returns {Array<{type: string, marker: string, text: string}>}
+ */
 function parseDiffLines(diffText) {
   if (!diffText) {
     return [];
@@ -285,117 +564,175 @@ function parseDiffLines(diffText) {
   return parsed;
 }
 
+/**
+ * Build one visual row in the diff viewer.
+ *
+ * @param {{type: string, marker: string, text: string}} line
+ * @returns {HTMLElement}
+ */
+function createDiffLineRow(line) {
+  const row = createElement('div', `diff-line diff-line-${line.type}`);
+  const marker = createElement('span', 'diff-marker', line.marker);
+  const textClass = line.type === 'hunk' ? 'diff-hunk diff-text' : 'diff-text';
+  const text = createElement('span', textClass, line.text);
+
+  row.appendChild(marker);
+  row.appendChild(text);
+  return row;
+}
+
+/**
+ * Build a collapsible diff section for a macro card.
+ *
+ * @param {string} diffText
+ * @returns {HTMLElement}
+ */
+function createDiffDetails(diffText) {
+  const details = createElement('details', 'diff-details');
+  const summary = createElement('summary', '', 'Review differences');
+  details.appendChild(summary);
+  details.appendChild(renderDiff(diffText));
+  return details;
+}
+
+/**
+ * Render the full diff viewer container from unified-diff text.
+ *
+ * @param {string} diffText
+ * @returns {HTMLElement}
+ */
 function renderDiff(diffText) {
-  const viewer = document.createElement('div');
-  viewer.className = 'diff-viewer';
+  const viewer = createElement('div', 'diff-viewer');
 
   const lines = parseDiffLines(diffText);
   if (!lines.length) {
-    const empty = document.createElement('div');
-    empty.className = 'diff-line diff-line-empty';
-    empty.textContent = 'No readable diff lines were returned.';
-    viewer.appendChild(empty);
+    viewer.appendChild(createElement('div', 'diff-line diff-line-empty', 'No readable diff lines were returned.'));
     return viewer;
   }
 
   for (const line of lines) {
-    const row = document.createElement('div');
-    row.className = `diff-line diff-line-${line.type}`;
-
-    const marker = document.createElement('span');
-    marker.className = 'diff-marker';
-    marker.textContent = line.marker;
-
-    const text = document.createElement('span');
-    text.className = line.type === 'hunk' ? 'diff-hunk diff-text' : 'diff-text';
-    text.textContent = line.text;
-
-    row.appendChild(marker);
-    row.appendChild(text);
-    viewer.appendChild(row);
+    viewer.appendChild(createDiffLineRow(line));
   }
 
   return viewer;
 }
 
-function rowForMacro(type, macro) {
-  const row = document.createElement('div');
-  row.className = 'macro-row';
+/**
+ * Return user-facing description text for macro action type.
+ *
+ * @param {string} type
+ * @returns {string}
+ */
+function describeMacroChange(type) {
+  if (type === 'update') {
+    return 'This macro exists locally and differs from the upstream version.';
+  }
+  return 'This macro does not exist locally and can be added.';
+}
 
-  const head = document.createElement('div');
-  head.className = 'macro-header';
-
-  const title = document.createElement('label');
-  title.className = 'macro-title';
-
-  const checkbox = document.createElement('input');
-  checkbox.className = 'macro-checkbox';
+/**
+ * Build the selection checkbox and wire it to shared selection state.
+ *
+ * @param {string} type
+ * @param {string} macroName
+ * @returns {HTMLInputElement}
+ */
+function createMacroCheckbox(type, macroName) {
+  const checkbox = createElement('input', 'macro-checkbox');
   checkbox.type = 'checkbox';
   checkbox.checked = true;
   checkbox.addEventListener('change', () => {
-    selected.set(macro.name, checkbox.checked ? type : null);
+    appState.selected.set(macroName, checkbox.checked ? type : null);
     updateSelectionCount();
   });
+  return checkbox;
+}
 
-  const titleText = document.createElement('div');
-  const name = document.createElement('strong');
-  name.className = 'macro-name';
-  name.textContent = macro.name;
-
-  const summary = document.createElement('p');
-  summary.className = 'macro-summary';
-  summary.textContent = type === 'update'
-    ? 'This macro exists locally and differs from the upstream version.'
-    : 'This macro does not exist locally and can be added.';
+/**
+ * Build the left side of a macro row including checkbox and summary text.
+ *
+ * @param {string} type
+ * @param {{name: string}} macro
+ * @returns {HTMLElement}
+ */
+function createMacroTitle(type, macro) {
+  const title = createElement('label', 'macro-title');
+  const titleText = createElement('div');
+  const name = createElement('strong', 'macro-name', macro.name);
+  const summary = createElement('p', 'macro-summary', describeMacroChange(type));
 
   titleText.appendChild(name);
   titleText.appendChild(summary);
-  title.appendChild(checkbox);
+  title.appendChild(createMacroCheckbox(type, macro.name));
   title.appendChild(titleText);
+  return title;
+}
 
-  const meta = document.createElement('div');
-  meta.className = 'macro-meta';
+/**
+ * Append version and source metadata to a macro metadata container.
+ *
+ * @param {HTMLElement} meta
+ * @param {{version?: string, path?: string}} macro
+ */
+function appendMacroMeta(meta, macro) {
+  meta.appendChild(createElement('span', 'meta-label', 'Version'));
+  meta.appendChild(createElement('span', 'meta-value', macro.version || 'Unknown'));
 
-  const versionLabel = document.createElement('span');
-  versionLabel.className = 'meta-label';
-  versionLabel.textContent = 'Version';
-  const versionValue = document.createElement('span');
-  versionValue.className = 'meta-value';
-  versionValue.textContent = macro.version || 'Unknown';
-
-  meta.appendChild(versionLabel);
-  meta.appendChild(versionValue);
-
-  if (macro.path) {
-    const pathLabel = document.createElement('span');
-    pathLabel.className = 'meta-label';
-    pathLabel.textContent = 'Source';
-    const pathValue = document.createElement('span');
-    pathValue.className = 'meta-value';
-    pathValue.textContent = macro.path;
-    meta.appendChild(pathLabel);
-    meta.appendChild(pathValue);
+  if (!macro.path) {
+    return;
   }
 
-  head.appendChild(title);
+  meta.appendChild(createElement('span', 'meta-label', 'Source'));
+  meta.appendChild(createElement('span', 'meta-value', macro.path));
+}
+
+/**
+ * Build the header block for a macro card.
+ *
+ * @param {string} type
+ * @param {{name: string, version?: string, path?: string}} macro
+ * @returns {HTMLElement}
+ */
+function createMacroHeader(type, macro) {
+  const head = createElement('div', 'macro-header');
+  const meta = createElement('div', 'macro-meta');
+
+  head.appendChild(createMacroTitle(type, macro));
+  appendMacroMeta(meta, macro);
   head.appendChild(meta);
+  return head;
+}
+
+/**
+ * Build one macro card, including diff details when present.
+ *
+ * @param {string} type
+ * @param {{name: string, version?: string, path?: string, diff?: string}} macro
+ * @returns {HTMLElement}
+ */
+function rowForMacro(type, macro) {
+  const row = createElement('div', 'macro-row');
+  const head = createMacroHeader(type, macro);
   row.appendChild(head);
 
   if (macro.diff) {
-    const details = document.createElement('details');
-    details.className = 'diff-details';
-    const summaryEl = document.createElement('summary');
-    summaryEl.textContent = 'Review differences';
-    details.appendChild(summaryEl);
-    details.appendChild(renderDiff(macro.diff));
-    row.appendChild(details);
+    row.appendChild(createDiffDetails(macro.diff));
   }
 
-  selected.set(macro.name, type);
+  appState.selected.set(macro.name, type);
   updateSelectionCount();
   return row;
 }
 
+/**
+ * Render a list of macro cards or an empty state when list is empty.
+ *
+ * @param {Element} container
+ * @param {Array<{name: string}>} items
+ * @param {string} type
+ * @param {string} emptyTitle
+ * @param {string} emptyMessage
+ */
 function renderMacroList(container, items, type, emptyTitle, emptyMessage) {
   clearElement(container);
   if (!items.length) {
@@ -408,16 +745,167 @@ function renderMacroList(container, items, type, emptyTitle, emptyMessage) {
   }
 }
 
+/**
+ * Clear active scan state after apply/restore or when stale results are invalid.
+ *
+ * @param {string | undefined} message
+ */
 function invalidateScan(message) {
-  currentScanId = null;
-  updateCurrentScan(null);
-  selected.clear();
-  updateSelectionCount();
+  setActiveScan(null);
+  resetSelectionState();
   if (message) {
     setResult('warning', 'Run a new scan before applying more changes', [message]);
   }
 }
 
+/**
+ * Reset all scan-derived UI regions after a scan failure.
+ *
+ * @param {string | undefined} message
+ */
+function resetScanResults(message) {
+  invalidateScan();
+  renderWarnings([]);
+  setCounts(0, 0, 0);
+  renderMacroList(
+    elements.modified,
+    [],
+    'update',
+    'No modified macros to show',
+    'Run another scan after the error is resolved.'
+  );
+  renderMacroList(
+    elements.additions,
+    [],
+    'add',
+    'No new macros to show',
+    'Run another scan after the error is resolved.'
+  );
+  setResult('error', 'Scan failed', [message || 'The backend could not complete the scan.']);
+}
+
+/**
+ * Normalize scan endpoint payload into stable frontend structure.
+ *
+ * @param {any} data
+ * @returns {{scanId: string | null, modified: any[], additions: any[], warnings: any[]}}
+ */
+function normalizeScanData(data) {
+  return {
+    scanId: typeof data.scan_id === 'string' ? data.scan_id : null,
+    modified: Array.isArray(data.modified) ? data.modified : [],
+    additions: Array.isArray(data.new) ? data.new : [],
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
+  };
+}
+
+/**
+ * Render all scan-related UI from normalized scan data.
+ *
+ * @param {{scanId: string | null, modified: any[], additions: any[], warnings: any[]}} scanData
+ */
+function renderScanResults(scanData) {
+  setActiveScan(scanData.scanId);
+  setCounts(scanData.modified.length, scanData.additions.length, scanData.warnings.length);
+  renderWarnings(scanData.warnings);
+  renderMacroList(
+    elements.modified,
+    scanData.modified,
+    'update',
+    'No modified macros found',
+    'Your existing macros already match the upstream versions that were checked.'
+  );
+  renderMacroList(
+    elements.additions,
+    scanData.additions,
+    'add',
+    'No new macros found',
+    'There are no upstream macros to add for the detected model.'
+  );
+
+  if (!scanData.modified.length && !scanData.additions.length && !scanData.warnings.length) {
+    setResult('success', 'Scan complete', ['No differences were found for the current printer model.']);
+    return;
+  }
+
+  setResult('success', 'Scan complete', [
+    `${scanData.modified.length} modified macros and ${scanData.additions.length} new macros are ready for review.`,
+    scanData.warnings.length
+      ? `${scanData.warnings.length} warnings need attention before those macros can be updated.`
+      : 'All returned changes are ready for selection.',
+  ]);
+}
+
+/**
+ * Convert current selection state into the backend update payload.
+ *
+ * @returns {Array<{name: string, action: string}>}
+ */
+function getSelectedUpdates() {
+  const updates = [];
+  for (const [name, action] of appState.selected.entries()) {
+    if (action) {
+      updates.push({ name, action });
+    }
+  }
+  return updates;
+}
+
+/**
+ * Populate backup selector options and initial backup details view.
+ *
+ * @param {Array<{name: string, modified: unknown, size: number | null}>} backups
+ */
+function setBackupOptions(backups) {
+  elements.backupSelect.innerHTML = '';
+  appState.backupIndex = backups;
+
+  if (!backups.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'No backups found';
+    elements.backupSelect.appendChild(option);
+    elements.backupSelect.disabled = true;
+    clearElement(elements.backupMeta);
+    elements.backupMeta.appendChild(
+      createEmptyState(
+        'No backups available',
+        'A backup will appear here after the first apply or restore action.'
+      )
+    );
+    return;
+  }
+
+  elements.backupSelect.disabled = false;
+  for (const backup of backups) {
+    const option = document.createElement('option');
+    option.value = backup.name;
+    option.textContent = `${formatTimestamp(backup.modified)} - ${backup.name}`;
+    elements.backupSelect.appendChild(option);
+  }
+  renderBackupMeta(elements.backupSelect.value);
+}
+
+/**
+ * Load server-owned runtime defaults used by cache-cleanup operations.
+ *
+ * @returns {Promise<void>}
+ */
+async function refreshRuntimeConfig() {
+  const { response, data } = await fetchJson(buildApiPath('/config'));
+  if (!response.ok) {
+    throw new Error(data.error || 'The backend could not provide app configuration.');
+  }
+  appState.cleanupDefaults = normalizeCleanupDefaults(data.cleanup_defaults);
+}
+
+/**
+ * Fetch JSON from backend endpoints and enforce JSON-only responses.
+ *
+ * @param {string} url
+ * @param {RequestInit | undefined} options
+ * @returns {Promise<{response: Response, data: any}>}
+ */
 async function fetchJson(url, options) {
   const response = await fetch(url, options);
   const ct = response.headers.get('content-type') || '';
@@ -431,149 +919,109 @@ async function fetchJson(url, options) {
   return { response, data };
 }
 
-async function refreshStatus() {
-  beginBusy();
+/**
+ * Execute an async UI action and map thrown errors into a result card.
+ *
+ * @param {() => Promise<void>} action
+ * @param {string} fallbackKind
+ * @param {string} fallbackTitle
+ * @returns {Promise<void>}
+ */
+async function runUiAction(action, fallbackKind, fallbackTitle) {
   try {
+    await action();
+  } catch (err) {
+    setResult(fallbackKind, fallbackTitle, [String(err)]);
+  }
+}
+
+/**
+ * Refresh and render backend runtime status.
+ *
+ * @returns {Promise<void>}
+ */
+async function refreshStatus() {
+  return withBusyAction(async () => {
     const { response, data } = await fetchJson(buildApiPath('/status'));
     if (!response.ok) {
       setResult('error', 'Status refresh failed', [data.error || 'The backend did not return status data.']);
       return;
     }
-    renderStatus(data);
-  } finally {
-    endBusy();
-  }
+    renderStatus(normalizeStatusData(data));
+  });
 }
 
+/**
+ * Refresh backups list and update backup picker UI.
+ *
+ * @returns {Promise<void>}
+ */
 async function refreshBackups() {
-  beginBusy();
-  try {
+  return withBusyAction(async () => {
     const { response, data } = await fetchJson(buildApiPath('/backups'));
     if (!response.ok) {
       setResult('error', 'Backup refresh failed', [data.error || 'Could not load backups.']);
       return;
     }
 
-    backupSelectEl.innerHTML = '';
-    backupIndex = Array.isArray(data.backups) ? data.backups : [];
-
-    if (!backupIndex.length) {
-      const option = document.createElement('option');
-      option.value = '';
-      option.textContent = 'No backups found';
-      backupSelectEl.appendChild(option);
-      backupSelectEl.disabled = true;
-      clearElement(backupMetaEl);
-      backupMetaEl.appendChild(createEmptyState('No backups available', 'A backup will appear here after the first apply or restore action.'));
-      return;
-    }
-
-    backupSelectEl.disabled = false;
-    for (const backup of backupIndex) {
-      const option = document.createElement('option');
-      option.value = backup.name;
-      option.textContent = `${formatTimestamp(backup.modified)} - ${backup.name}`;
-      backupSelectEl.appendChild(option);
-    }
-    renderBackupMeta(backupSelectEl.value);
-  } finally {
-    endBusy();
-  }
+    setBackupOptions(normalizeBackups(data.backups));
+  });
 }
 
+/**
+ * Render metadata card for the currently selected backup.
+ *
+ * @param {string} selectedName
+ */
 function renderBackupMeta(selectedName) {
-  clearElement(backupMetaEl);
-  const backup = backupIndex.find((item) => item.name === selectedName);
+  clearElement(elements.backupMeta);
+  const backup = appState.backupIndex.find((item) => item.name === selectedName);
   if (!backup) {
-    backupMetaEl.appendChild(createEmptyState('Choose a backup', 'Selecting a backup shows when it was created and how large it is.'));
+    elements.backupMeta.appendChild(createEmptyState('Choose a backup', 'Selecting a backup shows when it was created and how large it is.'));
     return;
   }
 
   const card = document.createElement('div');
   card.className = 'backup-meta-card';
 
-  const created = document.createElement('div');
-  created.className = 'backup-meta-row';
-  const createdLabel = document.createElement('span');
-  createdLabel.className = 'meta-label';
-  createdLabel.textContent = 'Created';
-  const createdValue = document.createElement('span');
-  createdValue.textContent = formatTimestamp(backup.modified);
-  created.appendChild(createdLabel);
-  created.appendChild(createdValue);
-
-  const size = document.createElement('div');
-  size.className = 'backup-meta-row';
-  const sizeLabel = document.createElement('span');
-  sizeLabel.className = 'meta-label';
-  sizeLabel.textContent = 'Size';
-  const sizeValue = document.createElement('span');
-  sizeValue.textContent = formatBytes(backup.size);
-  size.appendChild(sizeLabel);
-  size.appendChild(sizeValue);
-
-  card.appendChild(created);
-  card.appendChild(size);
-  backupMetaEl.appendChild(card);
+  card.appendChild(createBackupMetaRow('Created', formatTimestamp(backup.modified)));
+  card.appendChild(createBackupMetaRow('Size', formatBytes(backup.size)));
+  elements.backupMeta.appendChild(card);
 }
 
+/**
+ * Trigger a backend scan and render macro differences.
+ *
+ * @returns {Promise<void>}
+ */
 async function scan() {
-  beginBusy();
-  try {
+  return withBusyAction(async () => {
     setResult('warning', 'Scanning for updates', ['Comparing local macros with the upstream manifest.']);
-    selected.clear();
-    updateSelectionCount();
+    resetSelectionState();
 
     const { response, data } = await fetchJson(buildApiPath('/scan'), { method: 'POST' });
 
     if (!response.ok) {
-      invalidateScan();
-      renderWarnings([]);
-      setCounts(0, 0, 0);
-      renderMacroList(modifiedEl, [], 'update', 'No modified macros to show', 'Run another scan after the error is resolved.');
-      renderMacroList(newEl, [], 'add', 'No new macros to show', 'Run another scan after the error is resolved.');
-      setResult('error', 'Scan failed', [data.error || 'The backend could not complete the scan.']);
+      resetScanResults(data.error || 'The backend could not complete the scan.');
       return;
     }
 
-    currentScanId = data.scan_id;
-    updateCurrentScan(currentScanId);
-
-    const modified = Array.isArray(data.modified) ? data.modified : [];
-    const additions = Array.isArray(data.new) ? data.new : [];
-    const warnings = Array.isArray(data.warnings) ? data.warnings : [];
-
-    setCounts(modified.length, additions.length, warnings.length);
-    renderWarnings(warnings);
-    renderMacroList(modifiedEl, modified, 'update', 'No modified macros found', 'Your existing macros already match the upstream versions that were checked.');
-    renderMacroList(newEl, additions, 'add', 'No new macros found', 'There are no upstream macros to add for the detected model.');
-
-    if (!modified.length && !additions.length && !warnings.length) {
-      setResult('success', 'Scan complete', ['No differences were found for the current printer model.']);
-    } else {
-      setResult('success', 'Scan complete', [
-        `${modified.length} modified macros and ${additions.length} new macros are ready for review.`,
-        warnings.length ? `${warnings.length} warnings need attention before those macros can be updated.` : 'All returned changes are ready for selection.',
-      ]);
-    }
-  } finally {
-    endBusy();
-  }
+    renderScanResults(normalizeScanData(data));
+  });
 }
 
+/**
+ * Apply selected macro changes from the active scan.
+ *
+ * @returns {Promise<void>}
+ */
 async function apply() {
-  if (!currentScanId) {
+  if (!appState.currentScanId) {
     setResult('warning', 'No active scan', ['Run a new scan before applying changes.']);
     return;
   }
-  beginBusy();
-  try {
-    const updates = [];
-    for (const [name, action] of selected.entries()) {
-      if (action) {
-        updates.push({ name, action });
-      }
-    }
+  return withBusyAction(async () => {
+    const updates = getSelectedUpdates();
 
     if (!updates.length) {
       setResult('warning', 'Nothing selected', ['Choose at least one macro before applying changes.']);
@@ -583,7 +1031,7 @@ async function apply() {
     const { response, data } = await fetchJson(buildApiPath('/apply'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scan_id: currentScanId, updates }),
+      body: JSON.stringify({ scan_id: appState.currentScanId, updates }),
     });
 
     if (!response.ok) {
@@ -600,30 +1048,28 @@ async function apply() {
     if ((data.applied || 0) > 0) {
       window.setTimeout(() => {
         window.location.reload();
-      }, 350);
+      }, CONFIG.PAGE_RELOAD_DELAY_MS);
       return;
     }
 
     invalidateScan();
     await refreshBackups();
     await refreshStatus();
-  } finally {
-    endBusy();
-  }
+  });
 }
 
+/**
+ * Run backend cache cleanup using current runtime defaults.
+ *
+ * @returns {Promise<void>}
+ */
 async function cleanupCache() {
-  beginBusy();
-  try {
+  return withBusyAction(async () => {
+    const cleanupDefaults = appState.cleanupDefaults;
     const { response, data } = await fetchJson(buildApiPath('/cache/cleanup'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ttl_days: 14,
-        max_bytes: 50 * 1024 * 1024,
-        scan_max_entries: 20,
-        scan_ttl_minutes: 30,
-      }),
+      body: JSON.stringify(cleanupDefaults),
     });
 
     if (!response.ok) {
@@ -637,13 +1083,16 @@ async function cleanupCache() {
       `${data.scan_removed || 0} stale scan sessions removed, ${data.scan_remaining || 0} remain active.`,
     ]);
     await refreshStatus();
-  } finally {
-    endBusy();
-  }
+  });
 }
 
+/**
+ * Restore selected backup after user confirmation.
+ *
+ * @returns {Promise<void>}
+ */
 async function restoreBackup() {
-  const backupName = backupSelectEl.value;
+  const backupName = elements.backupSelect.value;
   if (!backupName) {
     setResult('warning', 'No backup selected', ['Choose a backup before restoring.']);
     return;
@@ -653,8 +1102,7 @@ async function restoreBackup() {
     return;
   }
 
-  beginBusy();
-  try {
+  return withBusyAction(async () => {
     const { response, data } = await fetchJson(buildApiPath('/backups/restore'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -673,51 +1121,31 @@ async function restoreBackup() {
     invalidateScan();
     await refreshBackups();
     await refreshStatus();
-  } finally {
-    endBusy();
-  }
+  });
 }
 
-document.getElementById('refresh-status').addEventListener('click', refreshStatus);
-document.getElementById('scan').addEventListener('click', scan);
-document.getElementById('apply').addEventListener('click', apply);
-backupSelectEl.addEventListener('change', () => {
-  renderBackupMeta(backupSelectEl.value);
+elements.refreshStatus.addEventListener('click', refreshStatus);
+elements.scan.addEventListener('click', scan);
+elements.apply.addEventListener('click', apply);
+elements.backupSelect.addEventListener('change', () => {
+  renderBackupMeta(elements.backupSelect.value);
 });
-document.getElementById('cleanup-cache').addEventListener('click', () => {
-  cleanupCache().catch((err) => {
-    setResult('error', 'Cache cleanup failed', [String(err)]);
-  });
-});
-document.getElementById('refresh-backups').addEventListener('click', () => {
-  refreshBackups().catch((err) => {
-    setResult('error', 'Backup refresh failed', [String(err)]);
-  });
-});
-document.getElementById('restore-backup').addEventListener('click', () => {
-  restoreBackup().catch((err) => {
-    setResult('error', 'Restore failed', [String(err)]);
-  });
-});
+elements.cleanupCache.addEventListener('click', () => runUiAction(cleanupCache, 'error', 'Cache cleanup failed'));
+elements.refreshBackups.addEventListener('click', () => runUiAction(refreshBackups, 'error', 'Backup refresh failed'));
+elements.restoreBackup.addEventListener('click', () => runUiAction(restoreBackup, 'error', 'Restore failed'));
 
 renderStatus({
-  freedi_cfg_exists: false,
-  macros_cfg_exists: false,
+  ...DEFAULT_STATUS,
   temp_dir: 'Loading...',
   backup_dir: 'Loading...',
-  scan_cache_entries: 0,
-  scan_cache_pruned: 0,
 });
-renderMacroList(modifiedEl, [], 'update', 'No scan results yet', 'Run a scan to see which existing macros differ from upstream.');
-renderMacroList(newEl, [], 'add', 'No scan results yet', 'Run a scan to see which upstream macros can be added.');
+renderMacroList(elements.modified, [], 'update', 'No scan results yet', 'Run a scan to see which existing macros differ from upstream.');
+renderMacroList(elements.additions, [], 'add', 'No scan results yet', 'Run a scan to see which upstream macros can be added.');
 renderBackupMeta('');
 setCounts(0, 0, 0);
 updateCurrentScan(null);
 updateSelectionCount();
 
-refreshStatus().catch((err) => {
-  setResult('error', 'Status refresh failed', [String(err)]);
-});
-refreshBackups().catch((err) => {
-  setResult('error', 'Backup refresh failed', [String(err)]);
-});
+runUiAction(refreshRuntimeConfig, 'warning', 'Using built-in cleanup defaults');
+runUiAction(refreshStatus, 'error', 'Status refresh failed');
+runUiAction(refreshBackups, 'error', 'Backup refresh failed');

@@ -435,6 +435,49 @@ class UpdaterTests(unittest.TestCase):
             self.assertGreaterEqual(result["removed_files"], 1)
             self.assertFalse(stale_file.exists())
 
+    def test_cleanup_temp_cache_prunes_oldest_files_to_fit_size_limit(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            cache_dir = temp / "tmp" / "q1_pro"
+            cache_dir.mkdir(parents=True)
+            oldest = cache_dir / "one.json"
+            middle = cache_dir / "two.json"
+            newest = cache_dir / "three.json"
+
+            oldest.write_text("1" * 10, encoding="utf-8")
+            middle.write_text("2" * 10, encoding="utf-8")
+            newest.write_text("3" * 10, encoding="utf-8")
+
+            now = time.time()
+            os.utime(oldest, (now - 30, now - 30))
+            os.utime(middle, (now - 20, now - 20))
+            os.utime(newest, (now - 10, now - 10))
+
+            result = service.cleanup_temp_cache(ttl_days=14, max_bytes=20)
+
+            self.assertEqual(result["removed_files"], 1)
+            self.assertLessEqual(result["remaining_bytes"], 20)
+            self.assertFalse(oldest.exists())
+            self.assertTrue(middle.exists())
+            self.assertTrue(newest.exists())
+
     def test_cleanup_scan_cache_prunes_old_entries(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
@@ -526,6 +569,17 @@ class UpdaterTests(unittest.TestCase):
             self.assertIn("safety_backup", result)
             self.assertEqual(macros_cfg.read_text(encoding="utf-8"), "restored")
             self.assertTrue(Path(result["safety_backup"]).exists())
+
+    def test_atomic_write_cleans_up_temp_file_on_replace_failure(self):
+        with tempfile.TemporaryDirectory() as td:
+            output_path = Path(td) / "macros.cfg"
+
+            with patch("pathlib.Path.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    UpdaterService._atomic_write(output_path, "new content")
+
+            self.assertFalse(output_path.exists())
+            self.assertEqual(list(Path(td).iterdir()), [])
 
 
 if __name__ == "__main__":

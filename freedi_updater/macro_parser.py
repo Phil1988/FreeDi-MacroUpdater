@@ -1,6 +1,13 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+"""Parse Klipper config files into macro section ranges.
+
+Macro sections must end at the next section header of any kind, not only the next
+`gcode_macro` header. Klipper config files often mix macro and non-macro sections, so
+stopping only at the next macro would incorrectly absorb unrelated configuration.
+"""
+
 from __future__ import annotations
 
 import re
@@ -24,6 +31,8 @@ def _normalize_name(raw_name: str) -> str:
 
 
 def parse_macros_from_cfg(content: str) -> Dict[str, MacroSection]:
+    """Return macro sections keyed by macro name with their line boundaries preserved."""
+
     lines = content.splitlines(keepends=True)
     sections: List[tuple[str, int, int]] = []
     headers: List[tuple[int, str]] = []

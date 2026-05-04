@@ -1,6 +1,12 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+"""Download and validate remote manifest data and macro payloads.
+
+This module is intentionally strict about URL shape, repository paths, and JSON structure
+because its outputs are fed directly into the updater workflow.
+"""
+
 from __future__ import annotations
 
 import json
@@ -18,6 +24,8 @@ RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
 
 
 class SourceError(RuntimeError):
+    """Raised when remote manifest or macro payload retrieval fails validation."""
+
     pass
 
 
@@ -85,6 +93,8 @@ def _manifest_url(model: str) -> str:
 
 
 def fetch_manifest(model: str) -> ModelManifest:
+    """Fetch and validate the manifest for a printer model."""
+
     data = json.loads(_download_text(_manifest_url(model)))
     if not isinstance(data, dict):
         raise SourceError("Invalid manifest JSON")
@@ -119,6 +129,8 @@ def fetch_manifest(model: str) -> ModelManifest:
 
 
 def fetch_macro_json(path_in_repo: str) -> Dict[str, Any]:
+    """Fetch a single macro JSON payload and require an embedded `section_text`."""
+
     safe_path = _normalize_repo_path(path_in_repo)
     url = f"{RAW_BASE}/{safe_path}"
     payload = json.loads(_download_text(url))
@@ -135,4 +147,6 @@ def write_temp_json(path: Path, payload: Dict[str, Any]) -> None:
 
 
 def iter_manifest_macros(manifest: ModelManifest) -> Iterable[ManifestMacro]:
+    """Expose manifest entries behind a stable helper for updater iteration."""
+
     return manifest.macros

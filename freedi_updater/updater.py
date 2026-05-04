@@ -1,6 +1,17 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+"""Core scan/apply workflow for synchronizing local macros with remote updates.
+
+The updater keeps two caches:
+- an on-disk cache of downloaded remote macro JSON payloads keyed by printer model
+- an in-memory scan cache keyed by scan id so the UI can review and apply a scan later
+
+The code deliberately compares macro bodies after normalizing whitespace and removing
+comment-only lines. That lets operators keep local comments without re-triggering an
+update every time upstream formatting changes.
+"""
+
 from __future__ import annotations
 
 import difflib
@@ -12,10 +23,11 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from .config import RuntimePaths, read_printer_model
 from .git_source import (
+    ManifestMacro,
     fetch_macro_json,
     fetch_manifest,
     iter_manifest_macros,
@@ -24,8 +36,21 @@ from .git_source import (
 from .macro_parser import parse_macros_from_cfg
 
 
+class CacheMetadataEntry(TypedDict):
+    checksum_sha256: str
+    version: str
+    path: str
+
+
+class ScanCacheEntry(TypedDict):
+    created_at: float
+    sections: dict[str, str]
+
+
 @dataclass
 class ScanResult:
+    """Serializable scan result returned to the API layer."""
+
     scan_id: str
     printer_model: str
     modified: list[dict[str, Any]]
@@ -34,11 +59,15 @@ class ScanResult:
 
 
 class UpdaterService:
+    """Coordinate scan, apply, backup, and cache lifecycle operations."""
+
     def __init__(self, paths: RuntimePaths):
         self.paths = paths
-        self._scan_cache: dict[str, dict[str, Any]] = {}
+        self._scan_cache: dict[str, ScanCacheEntry] = {}
 
     def status(self) -> dict[str, Any]:
+        """Return runtime status and prune expired in-memory scan state."""
+
         scan_cache_stats = self.cleanup_scan_cache(max_entries=20, ttl_minutes=30)
         info: dict[str, Any] = {
             "freedi_cfg_exists": self.paths.freedi_cfg.exists(),
@@ -73,6 +102,13 @@ class UpdaterService:
 
     @classmethod
     def _merge_remote_with_local_comments(cls, local_text: str, remote_text: str) -> str:
+        """Preserve local comment lines by re-inserting them near their original offsets.
+
+        This keeps operator notes across updates without trying to semantically merge the
+        surrounding gcode. The strategy is intentionally simple: comment lines that do not
+        already exist upstream are inserted at their original line index within the section.
+        """
+
         local_lines = local_text.splitlines(keepends=True)
         remote_lines = remote_text.splitlines(keepends=True)
 
@@ -124,29 +160,54 @@ class UpdaterService:
         return download_dir / "metadata.json"
 
     @classmethod
-    def _load_cache_metadata(cls, download_dir: Path) -> dict[str, dict[str, str]]:
+    def _coerce_cache_metadata(cls, payload: Any) -> dict[str, CacheMetadataEntry]:
+        if not isinstance(payload, dict):
+            return {}
+
+        metadata: dict[str, CacheMetadataEntry] = {}
+        for macro_name, entry in payload.items():
+            if not isinstance(macro_name, str) or not isinstance(entry, dict):
+                continue
+
+            checksum = entry.get("checksum_sha256")
+            version = entry.get("version")
+            path = entry.get("path")
+            if not isinstance(checksum, str):
+                continue
+            if not isinstance(version, str):
+                continue
+            if not isinstance(path, str):
+                continue
+
+            metadata[macro_name] = {
+                "checksum_sha256": checksum,
+                "version": version,
+                "path": path,
+            }
+
+        return metadata
+
+    @classmethod
+    def _load_cache_metadata(cls, download_dir: Path) -> dict[str, CacheMetadataEntry]:
         metadata_path = cls._cache_metadata_path(download_dir)
         if not metadata_path.exists():
             return {}
         try:
-            return json.loads(metadata_path.read_text(encoding="utf-8"))
+            payload = json.loads(metadata_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return {}
+        return cls._coerce_cache_metadata(payload)
 
     @classmethod
-    def _save_cache_metadata(cls, download_dir: Path, metadata: dict[str, dict[str, str]]) -> None:
+    def _save_cache_metadata(
+        cls,
+        download_dir: Path,
+        metadata: dict[str, CacheMetadataEntry],
+    ) -> None:
+        """Persist validated cache metadata for a printer-model download directory."""
+
         metadata_path = cls._cache_metadata_path(download_dir)
         metadata_path.write_text(json.dumps(metadata, indent=2, sort_keys=True), encoding="utf-8")
-
-    @staticmethod
-    def _read_remote_section_from_cache(path: Path) -> str | None:
-        if not path.exists():
-            return None
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return None
-        return payload.get("section_text")
 
     @staticmethod
     def _read_cached_payload(path: Path) -> dict[str, Any] | None:
@@ -161,6 +222,13 @@ class UpdaterService:
         return payload
 
     def _checksum_matches(self, expected_checksum: str, payload: dict[str, Any]) -> bool:
+        """Accept legacy checksum styles while preferring normalized section text.
+
+        Existing manifests may have been generated from either the normalized macro body,
+        the raw section text, or the canonical JSON payload. Keeping all three candidates
+        avoids breaking older manifests while still normalizing new comparisons.
+        """
+
         expected = (expected_checksum or "").strip().lower()
         if not expected:
             return True
@@ -183,6 +251,140 @@ class UpdaterService:
             self._sha256(canonical_payload),
         }
         return expected in candidates
+
+    def _build_scan_cache_entry(self, sections: dict[str, str]) -> ScanCacheEntry:
+        return {
+            "created_at": time.time(),
+            "sections": sections,
+        }
+
+    @staticmethod
+    def _metadata_matches_manifest(
+        cached_item: CacheMetadataEntry | None,
+        manifest_macro: ManifestMacro,
+    ) -> bool:
+        if cached_item is None:
+            return False
+        return (
+            cached_item.get("checksum_sha256") == manifest_macro.checksum_sha256
+            and cached_item.get("version") == manifest_macro.version
+        )
+
+    def _cached_remote_text(
+        self,
+        manifest_macro: ManifestMacro,
+        cached_item: CacheMetadataEntry | None,
+        macro_cache_path: Path,
+    ) -> str | None:
+        if not self._metadata_matches_manifest(cached_item, manifest_macro):
+            return None
+
+        cached_payload = self._read_cached_payload(macro_cache_path)
+        if not cached_payload:
+            return None
+        if not self._checksum_matches(manifest_macro.checksum_sha256, cached_payload):
+            return None
+
+        section_text = cached_payload.get("section_text", "")
+        return section_text if isinstance(section_text, str) else None
+
+    def _fetch_and_cache_remote_text(
+        self,
+        manifest_macro: ManifestMacro,
+        macro_cache_path: Path,
+    ) -> tuple[str | None, str | None]:
+        macro_payload = fetch_macro_json(manifest_macro.path)
+        if not self._checksum_matches(manifest_macro.checksum_sha256, macro_payload):
+            return None, "checksum_mismatch"
+
+        write_temp_json(macro_cache_path, macro_payload)
+        section_text = macro_payload.get("section_text", "")
+        return (section_text if isinstance(section_text, str) else ""), None
+
+    def _resolve_remote_text(
+        self,
+        manifest_macro: ManifestMacro,
+        cached_item: CacheMetadataEntry | None,
+        macro_cache_path: Path,
+    ) -> tuple[str | None, str | None]:
+        cached_text = self._cached_remote_text(manifest_macro, cached_item, macro_cache_path)
+        if cached_text is not None:
+            return cached_text, None
+        return self._fetch_and_cache_remote_text(manifest_macro, macro_cache_path)
+
+    @staticmethod
+    def _warning_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
+        return {
+            "name": manifest_macro.macro_name,
+            "path": manifest_macro.path,
+            "reason": "checksum_mismatch",
+        }
+
+    def _macro_diff(self, macro_name: str, local_text: str, remote_text: str) -> str:
+        local_compare = self._normalize_without_comments(local_text)
+        remote_compare = self._normalize_without_comments(remote_text)
+        return "".join(
+            difflib.unified_diff(
+                local_compare.splitlines(keepends=True),
+                remote_compare.splitlines(keepends=True),
+                fromfile=f"local/{macro_name}",
+                tofile=f"remote/{macro_name}",
+                n=3,
+            )
+        )
+
+    def _append_scan_entry(
+        self,
+        manifest_macro: ManifestMacro,
+        local_entry: Any,
+        remote_text: str,
+        modified: list[dict[str, Any]],
+        new_macros: list[dict[str, Any]],
+    ) -> None:
+        if local_entry is None:
+            new_macros.append(
+                {
+                    "name": manifest_macro.macro_name,
+                    "version": manifest_macro.version,
+                    "path": manifest_macro.path,
+                }
+            )
+            return
+
+        diff = self._macro_diff(manifest_macro.macro_name, local_entry.text, remote_text)
+        if not diff:
+            return
+
+        modified.append(
+            {
+                "name": manifest_macro.macro_name,
+                "version": manifest_macro.version,
+                "path": manifest_macro.path,
+                "diff": diff,
+            }
+        )
+
+    def _iter_cache_files(self) -> list[tuple[Path, os.stat_result]]:
+        files: list[tuple[Path, os.stat_result]] = []
+        for file_path in self.paths.temp_dir.rglob("*"):
+            if not file_path.is_file():
+                continue
+            try:
+                files.append((file_path, file_path.stat()))
+            except OSError:
+                continue
+        return files
+
+    def _remove_empty_cache_dirs(self) -> int:
+        removed_dirs = 0
+        all_dirs = [path for path in self.paths.temp_dir.rglob("*") if path.is_dir()]
+        for dir_path in sorted(all_dirs, key=lambda path: len(path.parts), reverse=True):
+            try:
+                dir_path.rmdir()
+                removed_dirs += 1
+            except OSError:
+                continue
+        return removed_dirs
 
     def list_backups(self) -> list[dict[str, Any]]:
         if not self.paths.backup_dir.exists():
@@ -215,6 +417,8 @@ class UpdaterService:
         return str(backup_path)
 
     def restore_backup(self, backup_name: str) -> dict[str, Any]:
+        """Restore a named backup and capture a safety snapshot of the current file."""
+
         if not isinstance(backup_name, str) or not backup_name.strip():
             raise ValueError("backup_name must be a non-empty string")
         if "/" in backup_name or "\\" in backup_name:
@@ -244,6 +448,12 @@ class UpdaterService:
         }
 
     def scan(self) -> ScanResult:
+        """Compare the local macro file with the current remote manifest for the printer.
+
+        The scan result stores normalized remote section text in memory so the subsequent
+        apply step can operate on exactly the reviewed data.
+        """
+
         self.cleanup_temp_cache()
         self.cleanup_scan_cache(max_entries=20, ttl_minutes=30)
         printer_model = read_printer_model(self.paths.freedi_cfg)
@@ -258,40 +468,24 @@ class UpdaterService:
         download_dir = self.paths.temp_dir / printer_model
         download_dir.mkdir(parents=True, exist_ok=True)
         metadata = self._load_cache_metadata(download_dir)
-        refreshed_metadata: dict[str, dict[str, str]] = {}
+        refreshed_metadata: dict[str, CacheMetadataEntry] = {}
 
         for manifest_macro in iter_manifest_macros(manifest):
             name = manifest_macro.macro_name
             local_entry = local_macros.get(name)
 
             macro_cache_path = download_dir / f"{name}.json"
-            cached_item = metadata.get(name, {})
-            remote_text_raw: str | None = None
-            cached_payload: dict[str, Any] | None = None
-            if (
-                cached_item.get("checksum_sha256") == manifest_macro.checksum_sha256
-                and cached_item.get("version") == manifest_macro.version
-            ):
-                cached_payload = self._read_cached_payload(macro_cache_path)
-                if cached_payload and self._checksum_matches(
-                    manifest_macro.checksum_sha256,
-                    cached_payload,
-                ):
-                    remote_text_raw = cached_payload.get("section_text", "")
-
+            cached_item = metadata.get(name)
+            remote_text_raw, warning_reason = self._resolve_remote_text(
+                manifest_macro,
+                cached_item,
+                macro_cache_path,
+            )
+            if warning_reason:
+                warnings.append(self._warning_payload(manifest_macro))
+                continue
             if remote_text_raw is None:
-                macro_payload = fetch_macro_json(manifest_macro.path)
-                if not self._checksum_matches(manifest_macro.checksum_sha256, macro_payload):
-                    warnings.append(
-                        {
-                            "name": name,
-                            "path": manifest_macro.path,
-                            "reason": "checksum_mismatch",
-                        }
-                    )
-                    continue
-                write_temp_json(macro_cache_path, macro_payload)
-                remote_text_raw = macro_payload.get("section_text", "")
+                continue
 
             remote_text = self._normalize_macro_text(remote_text_raw)
             remote_section_cache[name] = remote_text
@@ -301,43 +495,17 @@ class UpdaterService:
                 "path": manifest_macro.path,
             }
 
-            if local_entry is None:
-                new_macros.append(
-                    {
-                        "name": name,
-                        "version": manifest_macro.version,
-                        "path": manifest_macro.path,
-                    }
-                )
-                continue
-
-            local_compare = self._normalize_without_comments(local_entry.text)
-            remote_compare = self._normalize_without_comments(remote_text)
-            if local_compare != remote_compare:
-                diff = "".join(
-                    difflib.unified_diff(
-                        local_compare.splitlines(keepends=True),
-                        remote_compare.splitlines(keepends=True),
-                        fromfile=f"local/{name}",
-                        tofile=f"remote/{name}",
-                        n=3,
-                    )
-                )
-                modified.append(
-                    {
-                        "name": name,
-                        "version": manifest_macro.version,
-                        "path": manifest_macro.path,
-                        "diff": diff,
-                    }
-                )
+            self._append_scan_entry(
+                manifest_macro,
+                local_entry,
+                remote_text,
+                modified,
+                new_macros,
+            )
 
         self._save_cache_metadata(download_dir, refreshed_metadata)
         scan_id = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
-        self._scan_cache[scan_id] = {
-            "created_at": time.time(),
-            "sections": remote_section_cache,
-        }
+        self._scan_cache[scan_id] = self._build_scan_cache_entry(remote_section_cache)
         return ScanResult(
             scan_id=scan_id,
             printer_model=printer_model,
@@ -347,6 +515,12 @@ class UpdaterService:
         )
 
     def apply(self, scan_id: str, updates: list[dict[str, str]]) -> dict[str, Any]:
+        """Apply selected updates from a previously generated scan result.
+
+        Updates replace existing macro sections in place or append new sections. A backup is
+        always created before the rewritten file is committed.
+        """
+
         if scan_id not in self._scan_cache:
             raise ValueError("scan_id not found. Run scan again.")
 
@@ -401,6 +575,8 @@ class UpdaterService:
         }
 
     def cleanup_scan_cache(self, max_entries: int = 20, ttl_minutes: int = 30) -> dict[str, int]:
+        """Drop expired or excess in-memory scan entries."""
+
         cutoff = time.time() - (ttl_minutes * 60)
         removed = 0
 
@@ -430,6 +606,8 @@ class UpdaterService:
         ttl_days: int = 14,
         max_bytes: int = 50 * 1024 * 1024,
     ) -> dict[str, int]:
+        """Remove expired cached downloads and prune the cache back under the size limit."""
+
         now = time.time()
         cutoff = now - (ttl_days * 24 * 60 * 60)
 
@@ -445,85 +623,65 @@ class UpdaterService:
                 "remaining_bytes": 0,
             }
 
-        # First pass: remove old files.
-        for file_path in self.paths.temp_dir.rglob("*"):
-            if not file_path.is_file():
-                continue
-            try:
-                stat = file_path.stat()
-            except OSError:
-                continue
+        remaining_files: list[tuple[Path, os.stat_result]] = []
+        for file_path, stat in self._iter_cache_files():
             if stat.st_mtime < cutoff:
                 try:
                     file_path.unlink()
                     removed_files += 1
                     freed_bytes += stat.st_size
                 except OSError:
-                    continue
+                    remaining_files.append((file_path, stat))
+                continue
 
-        # Second pass: enforce total cache size by pruning oldest files.
-        files: list[tuple[float, int, Path]] = []
-        total_size = 0
-        for file_path in self.paths.temp_dir.rglob("*"):
-            if not file_path.is_file():
-                continue
-            try:
-                stat = file_path.stat()
-            except OSError:
-                continue
-            total_size += stat.st_size
-            files.append((stat.st_mtime, stat.st_size, file_path))
+            remaining_files.append((file_path, stat))
+
+        total_size = sum(stat.st_size for _, stat in remaining_files)
 
         if total_size > max_bytes:
-            files.sort(key=lambda item: item[0])
-            for _, size, file_path in files:
+            for file_path, stat in sorted(remaining_files, key=lambda item: item[1].st_mtime):
                 if total_size <= max_bytes:
                     break
                 try:
                     file_path.unlink()
                     removed_files += 1
-                    freed_bytes += size
-                    total_size -= size
+                    freed_bytes += stat.st_size
+                    total_size -= stat.st_size
                 except OSError:
                     continue
 
-        # Final pass: remove empty directories.
-        all_dirs = [p for p in self.paths.temp_dir.rglob("*") if p.is_dir()]
-        for dir_path in sorted(all_dirs, key=lambda p: len(p.parts), reverse=True):
-            try:
-                dir_path.rmdir()
-                removed_dirs += 1
-            except OSError:
-                continue
-
-        remaining_bytes = 0
-        for file_path in self.paths.temp_dir.rglob("*"):
-            if not file_path.is_file():
-                continue
-            try:
-                remaining_bytes += file_path.stat().st_size
-            except OSError:
-                continue
+        removed_dirs = self._remove_empty_cache_dirs()
 
         return {
             "removed_files": removed_files,
             "removed_dirs": removed_dirs,
             "freed_bytes": freed_bytes,
-            "remaining_bytes": remaining_bytes,
+            "remaining_bytes": total_size,
         }
 
     @staticmethod
     def _atomic_write(path: Path, content: str) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            delete=False,
-        ) as temp_file:
-            temp_file.write(content)
-            temp_file.flush()
-            os.fsync(temp_file.fileno())
-            temp_path = Path(temp_file.name)
+        """Write a file via a temporary sibling and replace it atomically on success."""
 
-        temp_path.replace(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=str(path.parent),
+                delete=False,
+            ) as temp_file:
+                temp_file.write(content)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+                temp_path = Path(temp_file.name)
+
+            temp_path.replace(path)
+        except Exception:
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
