@@ -414,7 +414,25 @@ class UpdaterService:
         ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         backup_path = self.paths.backup_dir / f"macros-{ts}.cfg"
         backup_path.write_text(original_content, encoding="utf-8")
+        self._prune_old_backups(max_backups=5)
         return str(backup_path)
+
+    def _prune_old_backups(self, max_backups: int) -> None:
+        if max_backups < 1:
+            return
+
+        backup_files = [
+            path
+            for path in self.paths.backup_dir.glob("macros-*.cfg")
+            if path.is_file()
+        ]
+        backup_files.sort(key=lambda path: path.name, reverse=True)
+
+        for stale_backup in backup_files[max_backups:]:
+            try:
+                stale_backup.unlink()
+            except OSError:
+                continue
 
     def restore_backup(self, backup_name: str) -> dict[str, Any]:
         """Restore a named backup and capture a safety snapshot of the current file."""

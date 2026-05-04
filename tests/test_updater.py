@@ -570,6 +570,45 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(macros_cfg.read_text(encoding="utf-8"), "restored")
             self.assertTrue(Path(result["safety_backup"]).exists())
 
+    def test_create_backup_keeps_only_five_newest_backups(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            backup_dir = temp / "backups"
+            backup_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            macros_cfg.write_text("", encoding="utf-8")
+
+            for idx in range(6):
+                (backup_dir / f"macros-20260101-01010{idx}.cfg").write_text(
+                    str(idx),
+                    encoding="utf-8",
+                )
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=backup_dir,
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            created = Path(service._create_backup("new content"))
+
+            remaining = sorted(
+                (path.name for path in backup_dir.glob("macros-*.cfg")),
+                reverse=True,
+            )
+            self.assertEqual(len(remaining), 5)
+            self.assertIn(created.name, remaining)
+            self.assertNotIn("macros-20260101-010100.cfg", remaining)
+            self.assertNotIn("macros-20260101-010101.cfg", remaining)
+
     def test_atomic_write_cleans_up_temp_file_on_replace_failure(self):
         with tempfile.TemporaryDirectory() as td:
             output_path = Path(td) / "macros.cfg"
