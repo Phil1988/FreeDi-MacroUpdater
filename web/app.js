@@ -23,6 +23,7 @@ const DEFAULT_STATUS = {
   macros_cfg_exists: false,
   temp_dir: 'Unknown',
   backup_dir: 'Unknown',
+  app_version: 'Unknown',
   scan_cache_entries: 0,
   scan_cache_pruned: 0,
   printer_model: null,
@@ -62,6 +63,7 @@ const elements = {
   cleanupCache: getRequiredElement('cleanup-cache'),
   refreshBackups: getRequiredElement('refresh-backups'),
   restoreBackup: getRequiredElement('restore-backup'),
+  appVersion: getRequiredElement('app-version'),
 };
 
 const actionButtons = [
@@ -362,7 +364,7 @@ function normalizeCleanupDefaults(payload) {
  * Normalize status endpoint data into a stable frontend shape.
  *
  * @param {unknown} payload
- * @returns {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, scan_cache_entries: number, scan_cache_pruned: number, printer_model: string | null, printer_model_error: string | null}}
+ * @returns {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, app_version: string, scan_cache_entries: number, scan_cache_pruned: number, printer_model: string | null, printer_model_error: string | null}}
  */
 function normalizeStatusData(payload) {
   const data = payload && typeof payload === 'object' ? payload : {};
@@ -371,6 +373,7 @@ function normalizeStatusData(payload) {
     macros_cfg_exists: Boolean(data.macros_cfg_exists),
     temp_dir: typeof data.temp_dir === 'string' ? data.temp_dir : DEFAULT_STATUS.temp_dir,
     backup_dir: typeof data.backup_dir === 'string' ? data.backup_dir : DEFAULT_STATUS.backup_dir,
+    app_version: typeof data.app_version === 'string' ? data.app_version : DEFAULT_STATUS.app_version,
     scan_cache_entries: Number.isInteger(data.scan_cache_entries) ? data.scan_cache_entries : DEFAULT_STATUS.scan_cache_entries,
     scan_cache_pruned: Number.isInteger(data.scan_cache_pruned) ? data.scan_cache_pruned : DEFAULT_STATUS.scan_cache_pruned,
     printer_model: typeof data.printer_model === 'string' ? data.printer_model : DEFAULT_STATUS.printer_model,
@@ -518,7 +521,7 @@ function createWarningNotice(warning) {
 /**
  * Render the current backend/runtime status section.
  *
- * @param {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, printer_model: string | null, printer_model_error: string | null}} data
+ * @param {{freedi_cfg_exists: boolean, macros_cfg_exists: boolean, temp_dir: string, backup_dir: string, app_version: string, printer_model: string | null, printer_model_error: string | null}} data
  */
 function renderStatus(data) {
   clearElement(elements.status);
@@ -544,6 +547,9 @@ function renderStatus(data) {
       i18n.t('status.macrosCfgNote')
     )
   );
+  const versionValue = data.app_version || i18n.t('fmt.unknown');
+  elements.appVersion.textContent = `${i18n.t('status.appVersion')}: ${versionValue}`;
+  elements.appVersion.title = i18n.t('status.appVersionNote');
 
   const meta = document.createElement('div');
   meta.className = 'status-tile status-meta-list';

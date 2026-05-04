@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -14,6 +15,59 @@ from freedi_updater.updater import UpdaterService
 
 
 class UpdaterTests(unittest.TestCase):
+    def test_normalize_git_describe_exact_tag(self):
+        self.assertEqual(UpdaterService._normalize_git_describe("v1.2.3"), "v1.2.3")
+
+    def test_normalize_git_describe_commit_and_dirty_marker(self):
+        self.assertEqual(
+            UpdaterService._normalize_git_describe("v1.2.3-4-gAbC1234-dirty"),
+            "v1.2.3+abc1234*",
+        )
+
+    def test_detect_app_version_uses_git_describe_output(self):
+        with patch(
+            "freedi_updater.updater.UpdaterService._find_repo_root",
+            return_value=Path("/tmp/repo"),
+        ), patch(
+            "freedi_updater.updater.subprocess.run",
+            return_value=subprocess.CompletedProcess(
+                args=["git", "describe", "--tags", "--always", "--dirty"],
+                returncode=0,
+                stdout="v1.2.3-4-gabc1234-dirty\n",
+                stderr="",
+            ),
+        ):
+            self.assertEqual(UpdaterService._detect_app_version(), "v1.2.3+abc1234*")
+
+    def test_detect_app_version_falls_back_when_git_fails(self):
+        with patch(
+            "freedi_updater.updater.UpdaterService._find_repo_root",
+            return_value=Path("/tmp/repo"),
+        ), patch(
+            "freedi_updater.updater.subprocess.run",
+            side_effect=FileNotFoundError,
+        ):
+            self.assertEqual(UpdaterService._detect_app_version(), "unknown")
+
+    def test_status_includes_app_version(self):
+        with tempfile.TemporaryDirectory() as td, patch(
+            "freedi_updater.updater.UpdaterService._detect_app_version",
+            return_value="v1.2.3+abc1234*",
+        ):
+            temp = Path(td)
+            paths = RuntimePaths(
+                freedi_cfg=temp / "config" / "freedi.cfg",
+                macros_cfg=temp / "config" / "macros.cfg",
+                backup_dir=temp / "backups",
+                temp_dir=temp / "tmp",
+            )
+            service = UpdaterService(paths)
+
+            status = service.status()
+
+            self.assertIn("app_version", status)
+            self.assertEqual(status["app_version"], "v1.2.3+abc1234*")
+
     def test_scan_returns_modified_and_new(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)

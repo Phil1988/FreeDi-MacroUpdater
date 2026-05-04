@@ -23,7 +23,9 @@
     "macrosCfg": "macros.cfg",
     "macrosCfgNote": "Updates und Wiederherstellungen schreiben in diese Datei.",
     "tempCache": "Tempor\u00e4rer Cache",
-    "backupDir": "Backup-Verzeichnis"
+    "backupDir": "Backup-Verzeichnis",
+    "appVersion": "App-Version",
+    "appVersionNote": "Git-Tag, Commit und Marker für lokale Änderungen."
   },
   "actions": {
     "kicker": "Aktionen",

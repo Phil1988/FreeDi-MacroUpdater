@@ -542,6 +542,18 @@ select optgroup {
   color: var(--muted);
 }
 
+.page-footer {
+  margin-top: 0.8rem;
+  text-align: right;
+}
+
+.app-version {
+  color: var(--muted);
+  opacity: 0.72;
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+}
+
 @media (max-width: 900px) {
   .hero,
   .layout-top {
@@ -586,5 +598,9 @@ select optgroup {
     grid-template-columns: 1.6rem 1fr;
     gap: 0.55rem;
     padding: 0.45rem 0.65rem;
+  }
+
+  .page-footer {
+    text-align: left;
   }
 }

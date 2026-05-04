@@ -18,6 +18,8 @@ import difflib
 import hashlib
 import json
 import os
+import re
+import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
@@ -64,6 +66,57 @@ class UpdaterService:
     def __init__(self, paths: RuntimePaths):
         self.paths = paths
         self._scan_cache: dict[str, ScanCacheEntry] = {}
+        self._app_version = self._detect_app_version()
+
+    @staticmethod
+    def _find_repo_root(start: Path) -> Path | None:
+        for current in [start, *start.parents]:
+            if (current / ".git").exists():
+                return current
+        return None
+
+    @staticmethod
+    def _normalize_git_describe(raw: str) -> str:
+        describe = (raw or "").strip()
+        if not describe:
+            return "unknown"
+
+        is_dirty = describe.endswith("-dirty")
+        if is_dirty:
+            describe = describe[: -len("-dirty")]
+
+        # Convert describe output like v1.2.3-4-gabc1234 to v1.2.3+abc1234.
+        match = re.match(r"^(?P<tag>.+)-\d+-g(?P<sha>[0-9a-fA-F]+)$", describe)
+        if match:
+            describe = f"{match.group('tag')}+{match.group('sha').lower()}"
+
+        if is_dirty:
+            describe = f"{describe}*"
+
+        return describe or "unknown"
+
+    @classmethod
+    def _detect_app_version(cls) -> str:
+        repo_root = cls._find_repo_root(Path(__file__).resolve().parent)
+        if repo_root is None:
+            return "unknown"
+
+        try:
+            result = subprocess.run(
+                ["git", "describe", "--tags", "--always", "--dirty"],
+                cwd=repo_root,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+            return "unknown"
+
+        if result.returncode != 0:
+            return "unknown"
+
+        return cls._normalize_git_describe(result.stdout)
 
     def status(self) -> dict[str, Any]:
         """Return runtime status and prune expired in-memory scan state."""
@@ -76,6 +129,7 @@ class UpdaterService:
             "backup_dir": str(self.paths.backup_dir),
             "scan_cache_entries": len(self._scan_cache),
             "scan_cache_pruned": scan_cache_stats["removed"],
+            "app_version": self._app_version,
         }
 
         if self.paths.freedi_cfg.exists():
