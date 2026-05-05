@@ -97,6 +97,7 @@ const appState = {
   cleanupDefaults: { ...CONFIG.CLEANUP_DEFAULTS },
   makroUpdatesRepo: '',
   backupDir: '',
+  hasAutoScannedOnLoad: false,
 };
 
 /**
@@ -1434,6 +1435,20 @@ async function scan() {
 }
 
 /**
+ * Trigger a one-time automatic scan when the UI is first opened.
+ *
+ * @returns {Promise<void>}
+ */
+async function autoScanOnFirstOpen() {
+  if (appState.hasAutoScannedOnLoad) {
+    return;
+  }
+
+  appState.hasAutoScannedOnLoad = true;
+  await scan();
+}
+
+/**
  * Apply selected macro changes from the active scan.
  *
  * @returns {Promise<void>}
@@ -1601,4 +1616,5 @@ document.addEventListener('keydown', (event) => {
   runUiAction(refreshSettings, 'error', i18n.t('result.settingsLoadFailed.title'));
   runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title'));
   runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title'));
+  runUiAction(autoScanOnFirstOpen, 'error', i18n.t('result.scanFailed.title'));
 })();

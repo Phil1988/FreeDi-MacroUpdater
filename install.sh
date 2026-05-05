@@ -126,7 +126,7 @@ validate_repo_root() {
 }
 
 write_service_file() {
-	local repo_root invoking_user invoking_group invoking_home config_dir cache_dir
+	local repo_root invoking_user invoking_group invoking_home config_dir cache_dir config_updater_dir
 	repo_root="$1"
 
 	invoking_user="$(get_invoking_user)"
@@ -139,8 +139,10 @@ write_service_file() {
 
 	config_dir="${invoking_home}/printer_data/config"
 	cache_dir="${invoking_home}/.cache/freedi-macro-updater"
+	config_updater_dir="${invoking_home}/.config/macro_updater"
 
 	sudo -u "${invoking_user}" mkdir -p "${cache_dir}"
+	sudo -u "${invoking_user}" mkdir -p "${config_updater_dir}"
 
 	cat > "${SERVICE_PATH}" <<EOF
 [Unit]
@@ -161,7 +163,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=${config_dir} ${cache_dir}
+ReadWritePaths=${config_dir} ${cache_dir} ${config_updater_dir}
 MemoryMax=128M
 TasksMax=32
 Nice=10
@@ -348,8 +350,8 @@ try:
 except (FileNotFoundError, json.JSONDecodeError):
     links = []
 
-# Replace existing entry with same title, or append.
-idx = next((i for i, e in enumerate(links) if e.get("title") == entry["title"]), None)
+# Replace existing entry with same href (more reliable than title, which may have badge).
+idx = next((i for i, e in enumerate(links) if e.get("href") == entry["href"]), None)
 if idx is not None:
     links[idx] = entry
 else:

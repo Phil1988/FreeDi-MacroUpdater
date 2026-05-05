@@ -17,6 +17,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -30,6 +31,7 @@ from typing import Any, TypedDict
 from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
+    ensure_macro_updater_config_dir,
     ensure_update_dialog_macro,
     read_printer_model,
     read_updater_config_values,
@@ -46,6 +48,8 @@ from .git_source import (
     write_temp_json,
 )
 from .macro_parser import parse_macros_from_cfg
+
+logger = logging.getLogger(__name__)
 
 
 class CacheMetadataEntry(TypedDict):
@@ -78,12 +82,20 @@ class UpdaterService:
         self._scan_cache: dict[str, ScanCacheEntry] = {}
         self._app_version = self._detect_app_version()
         self._makro_updates_repo, self._backup_dir = self._resolve_updater_settings()
+        self._updates_available = False
 
     def _resolve_updater_settings(self) -> tuple[str, Path]:
         fallback_backup_dir = self.paths.backup_dir
         try:
             ensure_update_dialog_macro(self.paths.freedi_cfg)
+        except OSError as exc:
+            logger.warning("Could not ensure UPDATE_DIALOG macro: %s", exc)
+
+        try:
             config_path = resolve_macro_updater_config_path(self.paths)
+            # Ensure the config directory exists first, before attempting file operations
+            # This way the directory will exist even if config file operations fail below
+            ensure_macro_updater_config_dir(config_path)
             values = read_updater_config_values(
                 config_path,
                 {
@@ -103,15 +115,80 @@ class UpdaterService:
 
     def set_makro_updates_repo(self, repo_url: str) -> str:
         config_path = resolve_macro_updater_config_path(self.paths)
-        resolved = write_makro_updates_repo_to_updater_config(config_path, repo_url)
+        try:
+            resolved = write_makro_updates_repo_to_updater_config(config_path, repo_url)
+        except OSError as exc:
+            raise ValueError(
+                f"Could not persist settings to {config_path}: {exc}"
+            ) from exc
         self._makro_updates_repo = resolved
         return resolved
 
     def set_backup_dir(self, backup_dir: str) -> str:
         config_path = resolve_macro_updater_config_path(self.paths)
-        resolved = write_backup_dir_to_updater_config(config_path, backup_dir)
+        try:
+            resolved = write_backup_dir_to_updater_config(config_path, backup_dir)
+        except OSError as exc:
+            raise ValueError(
+                f"Could not persist settings to {config_path}: {exc}"
+            ) from exc
         self._backup_dir = Path(resolved).expanduser()
         return str(self._backup_dir)
+
+    def set_updates_available(self, available: bool) -> None:
+        """Set the flag indicating whether updates are available."""
+        self._updates_available = available
+
+    def get_navi_title(self) -> str:
+        """Return the Mainsail navigation link title with badge if updates are available."""
+        if self._updates_available:
+            return "🟡 FreeDi Macros"
+        return "FreeDi Macros"
+
+    def update_navi_json(self) -> None:
+        """Update the Mainsail navigation link in navi.json with the current title.
+        
+        This is called after the startup scan to reflect the current update availability status
+        in Mainsail's navigation sidebar.
+        """
+        navi_json_path = self.paths.freedi_cfg.parent / ".theme" / "navi.json"
+        title = self.get_navi_title()
+        entry = {
+            "title": title,
+            "href": "/freedi-macros/",
+            "target": "_blank",
+            "position": 100,
+        }
+
+        try:
+            if navi_json_path.exists():
+                with open(navi_json_path, "r") as f:
+                    links = json.load(f)
+                if not isinstance(links, list):
+                    links = []
+            else:
+                links = []
+
+            # Replace existing entry with same href, or append
+            idx = next(
+                (i for i, e in enumerate(links) if e.get("href") == entry["href"]),
+                None,
+            )
+            if idx is not None:
+                links[idx] = entry
+            else:
+                links.append(entry)
+
+            # Ensure parent directory exists
+            navi_json_path.parent.mkdir(parents=True, exist_ok=True)
+
+            with open(navi_json_path, "w") as f:
+                json.dump(links, f, indent=2)
+                f.write("\n")
+
+            logger.info(f"Updated Mainsail navigation title: '{title}'")
+        except Exception as exc:
+            logger.warning(f"Failed to update navi.json: {exc}")
 
     @staticmethod
     def _find_repo_root(start: Path) -> Path | None:
@@ -508,12 +585,45 @@ class UpdaterService:
         return items
 
     def _create_backup(self, original_content: str) -> str:
-        self._backup_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        backup_path = self._backup_dir / f"macros-{ts}.cfg"
-        backup_path.write_text(original_content, encoding="utf-8")
-        self._prune_old_backups(max_backups=5)
-        return str(backup_path)
+        backup_name = f"macros-{ts}.cfg"
+        backup_candidates = [
+            self._backup_dir,
+            self.paths.backup_dir,
+            self.paths.temp_dir / "backups",
+        ]
+
+        deduped_candidates: list[Path] = []
+        seen: set[str] = set()
+        for candidate in backup_candidates:
+            key = str(candidate)
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped_candidates.append(candidate)
+
+        last_error: OSError | None = None
+        for candidate_dir in deduped_candidates:
+            try:
+                candidate_dir.mkdir(parents=True, exist_ok=True)
+                backup_path = candidate_dir / backup_name
+                backup_path.write_text(original_content, encoding="utf-8")
+
+                if candidate_dir != self._backup_dir:
+                    logger.warning(
+                        "Backup dir '%s' is unavailable; using fallback '%s'",
+                        self._backup_dir,
+                        candidate_dir,
+                    )
+                    self._backup_dir = candidate_dir
+
+                self._prune_old_backups(max_backups=5)
+                return str(backup_path)
+            except OSError as exc:
+                last_error = exc
+                continue
+
+        raise OSError("Failed to create backup in all candidate locations") from last_error
 
     def _prune_old_backups(self, max_backups: int) -> None:
         if max_backups < 1:
@@ -657,43 +767,55 @@ class UpdaterService:
         }
         if not selected_names:
             return {"applied": 0, "backup": None}
+        try:
+            original_content = self.paths.macros_cfg.read_text(encoding="utf-8")
+            current_macros = parse_macros_from_cfg(original_content)
+            lines = original_content.splitlines(keepends=True)
 
-        original_content = self.paths.macros_cfg.read_text(encoding="utf-8")
-        current_macros = parse_macros_from_cfg(original_content)
-        lines = original_content.splitlines(keepends=True)
+            remote_cache = self._scan_cache[scan_id]["sections"]
+            replacements: list[tuple[int, int, str]] = []
+            appends: list[str] = []
 
-        remote_cache = self._scan_cache[scan_id]["sections"]
-        replacements: list[tuple[int, int, str]] = []
-        appends: list[str] = []
+            for name in selected_names:
+                remote_text = remote_cache.get(name)
+                if not remote_text:
+                    continue
 
-        for name in selected_names:
-            remote_text = remote_cache.get(name)
-            if not remote_text:
-                continue
+                local_section = current_macros.get(name)
+                if local_section is None:
+                    appends.append(
+                        remote_text if remote_text.endswith("\n") else f"{remote_text}\n"
+                    )
+                else:
+                    preserved = self._merge_remote_with_local_comments(
+                        local_section.text,
+                        remote_text,
+                    )
+                    replacements.append(
+                        (local_section.start_line, local_section.end_line, preserved)
+                    )
 
-            local_section = current_macros.get(name)
-            if local_section is None:
-                appends.append(remote_text if remote_text.endswith("\n") else f"{remote_text}\n")
-            else:
-                preserved = self._merge_remote_with_local_comments(local_section.text, remote_text)
-                replacements.append((local_section.start_line, local_section.end_line, preserved))
+            replacements.sort(key=lambda item: item[0], reverse=True)
+            for start, end, replacement_text in replacements:
+                replacement_lines = replacement_text.splitlines(keepends=True)
+                if replacement_lines and not replacement_lines[-1].endswith("\n"):
+                    replacement_lines[-1] += "\n"
+                lines[start : end + 1] = replacement_lines
 
-        replacements.sort(key=lambda item: item[0], reverse=True)
-        for start, end, replacement_text in replacements:
-            replacement_lines = replacement_text.splitlines(keepends=True)
-            if replacement_lines and not replacement_lines[-1].endswith("\n"):
-                replacement_lines[-1] += "\n"
-            lines[start : end + 1] = replacement_lines
+            merged = "".join(lines)
+            if appends:
+                appended_text = "\n".join(text.strip("\n") for text in appends)
+                merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
+            merged = self._ensure_blank_line_between_macros(merged)
 
-        merged = "".join(lines)
-        if appends:
-            appended_text = "\n".join(text.strip("\n") for text in appends)
-            merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
-        merged = self._ensure_blank_line_between_macros(merged)
+            backup_path = self._create_backup(original_content)
+            self._atomic_write(self.paths.macros_cfg, merged)
+        except OSError as exc:
+            raise ValueError(f"Failed to apply updates due to file system error: {exc}") from exc
 
-        backup_path = self._create_backup(original_content)
-
-        self._atomic_write(self.paths.macros_cfg, merged)
+        # Clear the updates available flag after successfully applying updates
+        self._updates_available = False
+        self.update_navi_json()
 
         return {
             "applied": len(replacements) + len(appends),

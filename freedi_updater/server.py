@@ -10,7 +10,9 @@ contract is visible in one place for maintainers and test authors.
 from __future__ import annotations
 
 import json
+import logging
 import mimetypes
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, TypedDict
@@ -20,6 +22,8 @@ from wsgiref.util import setup_testing_defaults
 from .config import default_runtime_paths
 from .git_source import SourceError
 from .updater import UpdaterService
+
+logger = logging.getLogger(__name__)
 
 service = UpdaterService(default_runtime_paths())
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -321,12 +325,19 @@ def _handle_restore_backup(environ, start_response):
     return _json_response(start_response, "200 OK", result)
 
 
+def _handle_navi_title(environ, start_response):
+    """Return the current Mainsail navigation link title with update badge if available."""
+    title = service.get_navi_title()
+    return _json_response(start_response, "200 OK", {"title": title})
+
+
 ROUTES = (
     RouteMatch("GET", "/api/status", _handle_status),
     RouteMatch("GET", "/api/config", _handle_config),
     RouteMatch("GET", "/api/settings", _handle_get_settings),
     RouteMatch("PUT", "/api/settings", _handle_put_settings),
     RouteMatch("GET", "/api/backups", _handle_backups),
+    RouteMatch("GET", "/api/navi-title", _handle_navi_title),
     RouteMatch("POST", "/api/scan", _handle_scan),
     RouteMatch("POST", "/api/apply", _handle_apply),
     RouteMatch("POST", "/api/cache/cleanup", _handle_cleanup_cache),
@@ -357,10 +368,50 @@ def app(environ, start_response):
     except SourceError as exc:
         return _error_response(start_response, "422 Unprocessable Entity", str(exc))
     except Exception:  # pragma: no cover
+        logger.exception("Unhandled server error while processing %s %s", method, path)
         return _error_response(start_response, "500 Internal Server Error", "internal server error")
 
 
+def _perform_startup_scan() -> None:
+    """Perform a scan on startup with a 5-second timeout.
+    
+    If the scan succeeds and finds updates, set the updates_available flag.
+    If the scan fails or times out, the flag remains False (fail-safe).
+    """
+    def scan_with_timeout():
+        try:
+            logger.info("Starting automatic update scan on service startup...")
+            scan_result = service.scan()
+            has_updates = bool(scan_result.modified or scan_result.new)
+            service.set_updates_available(has_updates)
+            if has_updates:
+                logger.info(
+                    f"Updates available: {len(scan_result.modified)} modified, "
+                    f"{len(scan_result.new)} new macros"
+                )
+            else:
+                logger.info("No updates available")
+        except Exception as exc:
+            logger.warning(f"Startup scan failed (will not show update badge): {exc}")
+            service.set_updates_available(False)
+        finally:
+            # Update navi.json with the current title (with or without badge)
+            service.update_navi_json()
+
+    # Run scan in a background thread with a 5-second timeout
+    scan_thread = threading.Thread(target=scan_with_timeout, daemon=True)
+    scan_thread.start()
+    scan_thread.join(timeout=5.0)
+    if scan_thread.is_alive():
+        logger.warning("Startup scan exceeded 5-second timeout (will not show update badge)")
+        service.set_updates_available(False)
+        service.update_navi_json()
+
+
 def run(host: str = "0.0.0.0", port: int = 8000) -> None:
+    # Perform startup scan to check for available updates
+    _perform_startup_scan()
+    
     with make_server(host, port, app) as httpd:
         print(f"Serving API on http://{host}:{port}")
         httpd.serve_forever()

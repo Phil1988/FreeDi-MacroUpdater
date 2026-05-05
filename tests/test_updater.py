@@ -213,6 +213,34 @@ class UpdaterTests(unittest.TestCase):
                 "https://github.com/acme/updated",
             )
 
+    def test_set_makro_updates_repo_surfaces_filesystem_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            with patch(
+                "freedi_updater.updater.write_makro_updates_repo_to_updater_config",
+                side_effect=OSError("read-only file system"),
+            ):
+                with self.assertRaisesRegex(ValueError, "Could not persist settings"):
+                    service.set_makro_updates_repo("https://github.com/acme/updated")
+
     def test_set_backup_dir_updates_runtime_and_config(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
@@ -242,6 +270,34 @@ class UpdaterTests(unittest.TestCase):
                 read_backup_dir_from_updater_config(config_path),
                 str((temp / "custom-backups")),
             )
+
+    def test_set_backup_dir_surfaces_filesystem_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            with patch(
+                "freedi_updater.updater.write_backup_dir_to_updater_config",
+                side_effect=OSError("read-only file system"),
+            ):
+                with self.assertRaisesRegex(ValueError, "Could not persist settings"):
+                    service.set_backup_dir(str(temp / "custom-backups"))
 
     def test_list_backups_uses_configured_backup_dir(self):
         with tempfile.TemporaryDirectory() as td:
@@ -889,6 +945,47 @@ class UpdaterTests(unittest.TestCase):
 
             self.assertFalse(output_path.exists())
             self.assertEqual(list(Path(td).iterdir()), [])
+
+    def test_backup_dir_created_on_fresh_install_even_if_config_read_fails(self):
+        """Regression test: backup dir should exist even if config file operations fail.
+        
+        On fresh install, the config file might fail to be created/read, but we should
+        still ensure the backup directory exists so that backup operations work.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            config_dir = Path(td) / ".config" / "macro_updater"
+            backup_dir = config_dir / "backups"
+            
+            paths = RuntimePaths(
+                freedi_cfg=Path(td) / "freedi.cfg",
+                macros_cfg=Path(td) / "macros.cfg",
+                backup_dir=backup_dir,
+                temp_dir=Path(td) / "tmp",
+                config_dir=config_dir,
+                macro_updater_config=config_dir / "config.ini",
+            )
+            
+            # Create freedi.cfg so ensure_update_dialog_macro doesn't fail
+            paths.freedi_cfg.write_text("[freedi]\n")
+            
+            # Simulate config file read failure by mocking read_updater_config_values to throw
+            with patch(
+                "freedi_updater.updater.read_updater_config_values",
+                side_effect=OSError("Permission denied"),
+            ):
+                # Initialize service - should handle config read failure gracefully
+                service = UpdaterService(paths)
+                
+                # Backup dir should exist even though config read failed
+                self.assertTrue(config_dir.exists(), "Config directory should exist")
+                
+                # Try to create a backup - should succeed now
+                backup_path = service._create_backup("test content")
+                self.assertTrue(Path(backup_path).exists(), "Backup file should be created")
+                self.assertEqual(
+                    Path(backup_path).read_text(encoding="utf-8"),
+                    "test content",
+                )
 
 
 if __name__ == "__main__":

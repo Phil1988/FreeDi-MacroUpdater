@@ -119,6 +119,12 @@ def _write_macro_updater_config(config_path: Path, values: UpdaterConfigValues) 
         parser.write(handle)
 
 
+def ensure_macro_updater_config_dir(config_path: Path) -> None:
+    """Ensure the config directory exists, without creating the config file."""
+    config_dir = config_path.parent
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+
 def ensure_macro_updater_config_file(
     config_path: Path,
     default_values: UpdaterConfigValues | None = None,
