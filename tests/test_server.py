@@ -101,15 +101,24 @@ class ServerTests(unittest.TestCase):
         with patch(
             "freedi_updater.server.service.get_makro_updates_repo",
             return_value="https://github.com/acme/repo",
+        ), patch(
+            "freedi_updater.server.service.get_backup_dir",
+            return_value="/tmp/backups",
         ):
             body = b"".join(app(environ, start_response))
 
         self.assertEqual(status["code"], "200 OK")
         decoded = json.loads(body.decode("utf-8"))
         self.assertEqual(decoded["makro_updates_repo"], "https://github.com/acme/repo")
+        self.assertEqual(decoded["backup_dir"], "/tmp/backups")
 
     def test_put_settings_endpoint(self):
-        payload = json.dumps({"makro_updates_repo": "https://github.com/acme/repo"}).encode("utf-8")
+        payload = json.dumps(
+            {
+                "makro_updates_repo": "https://github.com/acme/repo",
+                "backup_dir": "/tmp/backups",
+            }
+        ).encode("utf-8")
         environ = {
             "REQUEST_METHOD": "PUT",
             "PATH_INFO": "/api/settings",
@@ -125,16 +134,23 @@ class ServerTests(unittest.TestCase):
         with patch(
             "freedi_updater.server.service.set_makro_updates_repo",
             return_value="https://github.com/acme/repo",
+        ) as repo_setter, patch(
+            "freedi_updater.server.service.set_backup_dir",
+            return_value="/tmp/backups",
         ) as setter:
             body = b"".join(app(environ, start_response))
 
         self.assertEqual(status["code"], "200 OK")
-        setter.assert_called_once_with("https://github.com/acme/repo")
+        repo_setter.assert_called_once_with("https://github.com/acme/repo")
+        setter.assert_called_once_with("/tmp/backups")
         decoded = json.loads(body.decode("utf-8"))
         self.assertEqual(decoded["makro_updates_repo"], "https://github.com/acme/repo")
+        self.assertEqual(decoded["backup_dir"], "/tmp/backups")
 
     def test_put_settings_rejects_empty_repo(self):
-        payload = json.dumps({"makro_updates_repo": "   "}).encode("utf-8")
+        payload = json.dumps(
+            {"makro_updates_repo": "   ", "backup_dir": "/tmp/backups"}
+        ).encode("utf-8")
         environ = {
             "REQUEST_METHOD": "PUT",
             "PATH_INFO": "/api/settings",
@@ -152,6 +168,28 @@ class ServerTests(unittest.TestCase):
 
         self.assertEqual(status["code"], "400 Bad Request")
         self.assertIn("makro_updates_repo", decoded["error"])
+
+    def test_put_settings_rejects_empty_backup_dir(self):
+        payload = json.dumps(
+            {"makro_updates_repo": "https://github.com/acme/repo", "backup_dir": "   "}
+        ).encode("utf-8")
+        environ = {
+            "REQUEST_METHOD": "PUT",
+            "PATH_INFO": "/api/settings",
+            "wsgi.input": io.BytesIO(payload),
+            "CONTENT_LENGTH": str(len(payload)),
+        }
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+            status["headers"] = headers
+
+        body = b"".join(app(environ, start_response))
+        decoded = json.loads(body.decode("utf-8"))
+
+        self.assertEqual(status["code"], "400 Bad Request")
+        self.assertIn("backup_dir", decoded["error"])
 
     def test_backups_list_endpoint(self):
         environ = {

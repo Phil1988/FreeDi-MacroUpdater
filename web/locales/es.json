@@ -80,6 +80,7 @@
     "title": "Configuración del Updater",
     "description": "Elige la URL del repositorio usada para las actualizaciones de macros.",
     "repoLabel": "makro_updates_repo",
+    "backupDirLabel": "backup_dir",
     "cancel": "Cancelar",
     "save": "Guardar"
   },
@@ -218,7 +219,8 @@
     },
     "settingsValidation": {
       "title": "Ajuste inválido",
-      "repoRequired": "La URL del repositorio no puede estar vacía."
+      "repoRequired": "La URL del repositorio no puede estar vacía.",
+      "backupDirRequired": "El directorio de copias de seguridad no puede estar vacío."
     },
     "settingsSaveFailed": {
       "title": "No se pudieron guardar los ajustes",

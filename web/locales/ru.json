@@ -80,6 +80,7 @@
     "title": "Настройки Updater",
     "description": "Выберите URL репозитория для обновлений макросов.",
     "repoLabel": "makro_updates_repo",
+    "backupDirLabel": "backup_dir",
     "cancel": "Отмена",
     "save": "Сохранить"
   },
@@ -218,7 +219,8 @@
     },
     "settingsValidation": {
       "title": "Некорректная настройка",
-      "repoRequired": "URL репозитория не может быть пустым."
+      "repoRequired": "URL репозитория не может быть пустым.",
+      "backupDirRequired": "Каталог резервных копий не может быть пустым."
     },
     "settingsSaveFailed": {
       "title": "Не удалось сохранить настройки",

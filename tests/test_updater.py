@@ -13,7 +13,9 @@ from freedi_updater.config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     DEFAULT_UPDATE_DIALOG_MACRO,
     RuntimePaths,
+    read_backup_dir_from_updater_config,
     read_makro_updates_repo_from_updater_config,
+    write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
 )
 from freedi_updater.git_source import ManifestMacro, ModelManifest
@@ -100,6 +102,10 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(
                 read_makro_updates_repo_from_updater_config(config_path),
                 DEFAULT_MAKRO_UPDATES_REPO,
+            )
+            self.assertEqual(
+                service.status()["backup_dir"],
+                read_backup_dir_from_updater_config(config_path),
             )
 
     def test_service_uses_default_repo_when_freedi_section_missing(self):
@@ -206,6 +212,67 @@ class UpdaterTests(unittest.TestCase):
                 read_makro_updates_repo_from_updater_config(config_path),
                 "https://github.com/acme/updated",
             )
+
+    def test_set_backup_dir_updates_runtime_and_config(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            updated = service.set_backup_dir(str(temp / "custom-backups"))
+
+            self.assertEqual(updated, str((temp / "custom-backups")))
+            self.assertEqual(service.get_backup_dir(), str((temp / "custom-backups")))
+            self.assertEqual(
+                read_backup_dir_from_updater_config(config_path),
+                str((temp / "custom-backups")),
+            )
+
+    def test_list_backups_uses_configured_backup_dir(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+            configured_backup_dir = temp / "configured-backups"
+            configured_backup_dir.mkdir(parents=True)
+            (configured_backup_dir / "macros-20260505-000000.cfg").write_text(
+                "content",
+                encoding="utf-8",
+            )
+            write_backup_dir_to_updater_config(config_path, str(configured_backup_dir))
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=cfg_dir / "freedi.cfg",
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            backups = service.list_backups()
+
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0]["name"], "macros-20260505-000000.cfg")
 
     def test_scan_returns_modified_and_new(self):
         with tempfile.TemporaryDirectory() as td:

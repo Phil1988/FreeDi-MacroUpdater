@@ -80,6 +80,7 @@
     "title": "Updater-Konfiguration",
     "description": "W\u00e4hlen Sie die Repository-URL f\u00fcr Makro-Updates.",
     "repoLabel": "makro_updates_repo",
+    "backupDirLabel": "backup_dir",
     "cancel": "Abbrechen",
     "save": "Speichern"
   },
@@ -218,7 +219,8 @@
     },
     "settingsValidation": {
       "title": "Ung\u00fcltige Einstellung",
-      "repoRequired": "Die Repository-URL darf nicht leer sein."
+      "repoRequired": "Die Repository-URL darf nicht leer sein.",
+      "backupDirRequired": "Das Backup-Verzeichnis darf nicht leer sein."
     },
     "settingsSaveFailed": {
       "title": "Einstellungen konnten nicht gespeichert werden",

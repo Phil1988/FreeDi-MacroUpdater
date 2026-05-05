@@ -96,6 +96,7 @@ const appState = {
   backendBlocked: false,
   cleanupDefaults: { ...CONFIG.CLEANUP_DEFAULTS },
   makroUpdatesRepo: '',
+  backupDir: '',
 };
 
 /**
@@ -318,7 +319,7 @@ const backendModal = createBackendUnavailableModal();
 /**
  * Create and attach the settings modal used to edit the repo URL.
  *
- * @returns {{overlay: HTMLElement, repoInput: HTMLInputElement, saveButton: HTMLButtonElement, cancelButton: HTMLButtonElement}}
+ * @returns {{overlay: HTMLElement, repoInput: HTMLInputElement, backupDirInput: HTMLInputElement, saveButton: HTMLButtonElement, cancelButton: HTMLButtonElement}}
  */
 function createSettingsModal() {
   const overlay = createElement('div', 'backend-modal-overlay backend-modal-hidden');
@@ -348,6 +349,20 @@ function createSettingsModal() {
   fieldWrap.appendChild(label);
   fieldWrap.appendChild(repoInput);
 
+  const backupDirWrap = createElement('div', 'settings-field');
+  const backupDirLabel = createElement('label', 'field-label');
+  backupDirLabel.setAttribute('for', 'settings-backup-dir-input');
+  backupDirLabel.setAttribute('data-i18n', 'settings.backupDirLabel');
+  const backupDirInput = createElement('input', 'settings-input');
+  backupDirInput.id = 'settings-backup-dir-input';
+  backupDirInput.type = 'text';
+  backupDirInput.placeholder = '~/.config/macro_updater/backups';
+  backupDirInput.autocomplete = 'off';
+  backupDirInput.spellcheck = false;
+
+  backupDirWrap.appendChild(backupDirLabel);
+  backupDirWrap.appendChild(backupDirInput);
+
   const buttonRow = createElement('div', 'button-row settings-buttons');
   const cancelButton = createElement('button', 'button button-secondary');
   cancelButton.type = 'button';
@@ -362,11 +377,12 @@ function createSettingsModal() {
   modal.appendChild(title);
   modal.appendChild(description);
   modal.appendChild(fieldWrap);
+  modal.appendChild(backupDirWrap);
   modal.appendChild(buttonRow);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 
-  return { overlay, repoInput, saveButton, cancelButton };
+  return { overlay, repoInput, backupDirInput, saveButton, cancelButton };
 }
 
 const settingsModal = createSettingsModal();
@@ -390,7 +406,7 @@ function setSettingsVisible(visible) {
 /**
  * Fetch settings payload from backend and sync local state.
  *
- * @returns {Promise<string>}
+ * @returns {Promise<{makro_updates_repo: string, backup_dir: string}>}
  */
 async function refreshSettings() {
   const { response, data } = await fetchJson(buildApiPath('/settings'));
@@ -399,8 +415,13 @@ async function refreshSettings() {
   }
 
   const repo = typeof data.makro_updates_repo === 'string' ? data.makro_updates_repo : '';
+  const backupDir = typeof data.backup_dir === 'string' ? data.backup_dir : '';
   appState.makroUpdatesRepo = repo;
-  return repo;
+  appState.backupDir = backupDir;
+  return {
+    makro_updates_repo: repo,
+    backup_dir: backupDir,
+  };
 }
 
 /**
@@ -410,8 +431,9 @@ async function refreshSettings() {
  */
 async function openSettingsDialog() {
   return withBusyAction(async () => {
-    const repo = await refreshSettings();
-    settingsModal.repoInput.value = repo;
+    const settings = await refreshSettings();
+    settingsModal.repoInput.value = settings.makro_updates_repo;
+    settingsModal.backupDirInput.value = settings.backup_dir;
     setSettingsVisible(true);
   });
 }
@@ -423,8 +445,13 @@ async function openSettingsDialog() {
  */
 async function saveSettingsDialog() {
   const repo = settingsModal.repoInput.value.trim();
+  const backupDir = settingsModal.backupDirInput.value.trim();
   if (!repo) {
     setResult('warning', i18n.t('result.settingsValidation.title'), [i18n.t('result.settingsValidation.repoRequired')]);
+    return;
+  }
+  if (!backupDir) {
+    setResult('warning', i18n.t('result.settingsValidation.title'), [i18n.t('result.settingsValidation.backupDirRequired')]);
     return;
   }
 
@@ -432,7 +459,10 @@ async function saveSettingsDialog() {
     const { response, data } = await fetchJson(buildApiPath('/settings'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ makro_updates_repo: repo }),
+      body: JSON.stringify({
+        makro_updates_repo: repo,
+        backup_dir: backupDir,
+      }),
     });
 
     if (!response.ok) {
@@ -441,6 +471,7 @@ async function saveSettingsDialog() {
     }
 
     appState.makroUpdatesRepo = data.makro_updates_repo;
+    appState.backupDir = data.backup_dir;
     setSettingsVisible(false);
     setResult('success', i18n.t('result.settingsSaved.title'), [i18n.t('result.settingsSaved.detail')]);
     await refreshStatus();

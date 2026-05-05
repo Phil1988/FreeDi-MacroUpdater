@@ -8,14 +8,17 @@ from pathlib import Path
 from freedi_updater.config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     DEFAULT_UPDATE_DIALOG_MACRO,
+    default_backup_dir,
     ensure_macro_updater_config_file,
     ensure_makro_updates_repo_entry,
     ensure_update_dialog_macro,
     extract_makro_updates_repo,
     extract_printer_model,
+    read_backup_dir_from_updater_config,
     read_makro_updates_repo,
     read_makro_updates_repo_from_updater_config,
     read_printer_model,
+    write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
 )
 from freedi_updater.macro_parser import parse_macros_from_cfg
@@ -163,9 +166,12 @@ class ConfigAndParserTests(unittest.TestCase):
             config_path = Path(td) / "macro_updater" / "config.ini"
 
             repo = read_makro_updates_repo_from_updater_config(config_path)
+            backup_dir = read_backup_dir_from_updater_config(config_path)
 
             self.assertEqual(repo, DEFAULT_MAKRO_UPDATES_REPO)
+            self.assertEqual(backup_dir, str(default_backup_dir()))
             self.assertIn("makro_updates_repo", config_path.read_text(encoding="utf-8"))
+            self.assertIn("backup_dir", config_path.read_text(encoding="utf-8"))
 
     def test_write_makro_updates_repo_to_updater_config_persists_value(self):
         with tempfile.TemporaryDirectory() as td:
@@ -182,6 +188,22 @@ class ConfigAndParserTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 write_makro_updates_repo_to_updater_config(config_path, "   ")
+
+    def test_write_backup_dir_to_updater_config_persists_value(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "macro_updater" / "config.ini"
+
+            write_backup_dir_to_updater_config(config_path, "/tmp/custom-backups")
+            backup_dir = read_backup_dir_from_updater_config(config_path)
+
+            self.assertEqual(backup_dir, "/tmp/custom-backups")
+
+    def test_write_backup_dir_to_updater_config_rejects_empty_value(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "macro_updater" / "config.ini"
+
+            with self.assertRaises(ValueError):
+                write_backup_dir_to_updater_config(config_path, "   ")
 
     def test_parse_macros(self):
         content = (

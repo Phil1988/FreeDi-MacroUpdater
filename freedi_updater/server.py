@@ -41,6 +41,7 @@ class ConfigPayload(TypedDict):
 
 class SettingsPayload(TypedDict):
     makro_updates_repo: str
+    backup_dir: str
 
 
 class ApplyUpdate(TypedDict):
@@ -134,11 +135,14 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
     return scan_id, validated_updates
 
 
-def _validate_settings_payload(payload: dict[str, Any]) -> str:
+def _validate_settings_payload(payload: dict[str, Any]) -> tuple[str, str]:
     repo = payload.get("makro_updates_repo", "")
+    backup_dir = payload.get("backup_dir", "")
     if not isinstance(repo, str) or not repo.strip():
         raise ValueError("makro_updates_repo must be a non-empty string")
-    return repo.strip()
+    if not isinstance(backup_dir, str) or not backup_dir.strip():
+        raise ValueError("backup_dir must be a non-empty string")
+    return repo.strip(), backup_dir.strip()
 
 
 def _cleanup_defaults_payload() -> ConfigPayload:
@@ -230,15 +234,20 @@ def _handle_backups(environ, start_response):
 def _handle_get_settings(environ, start_response):
     payload: SettingsPayload = {
         "makro_updates_repo": service.get_makro_updates_repo(),
+        "backup_dir": service.get_backup_dir(),
     }
     return _json_response(start_response, "200 OK", payload)
 
 
 def _handle_put_settings(environ, start_response):
     payload = _read_json_body(environ)
-    repo = _validate_settings_payload(payload)
+    repo, backup_dir = _validate_settings_payload(payload)
     updated = service.set_makro_updates_repo(repo)
-    response_payload: SettingsPayload = {"makro_updates_repo": updated}
+    updated_backup_dir = service.set_backup_dir(backup_dir)
+    response_payload: SettingsPayload = {
+        "makro_updates_repo": updated,
+        "backup_dir": updated_backup_dir,
+    }
     return _json_response(start_response, "200 OK", response_payload)
 
 

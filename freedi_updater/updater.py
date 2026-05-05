@@ -31,9 +31,10 @@ from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
     ensure_update_dialog_macro,
-    read_makro_updates_repo_from_updater_config,
     read_printer_model,
+    read_updater_config_values,
     resolve_macro_updater_config_path,
+    write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
 )
 from .git_source import (
@@ -76,24 +77,41 @@ class UpdaterService:
         self.paths = paths
         self._scan_cache: dict[str, ScanCacheEntry] = {}
         self._app_version = self._detect_app_version()
-        self._makro_updates_repo = self._resolve_makro_updates_repo()
+        self._makro_updates_repo, self._backup_dir = self._resolve_updater_settings()
 
-    def _resolve_makro_updates_repo(self) -> str:
+    def _resolve_updater_settings(self) -> tuple[str, Path]:
+        fallback_backup_dir = self.paths.backup_dir
         try:
             ensure_update_dialog_macro(self.paths.freedi_cfg)
             config_path = resolve_macro_updater_config_path(self.paths)
-            return read_makro_updates_repo_from_updater_config(config_path)
+            values = read_updater_config_values(
+                config_path,
+                {
+                    "makro_updates_repo": DEFAULT_MAKRO_UPDATES_REPO,
+                    "backup_dir": str(self.paths.backup_dir),
+                },
+            )
+            return values["makro_updates_repo"], Path(values["backup_dir"]).expanduser()
         except (OSError, ValueError):
-            return DEFAULT_MAKRO_UPDATES_REPO
+            return DEFAULT_MAKRO_UPDATES_REPO, fallback_backup_dir
 
     def get_makro_updates_repo(self) -> str:
         return self._makro_updates_repo
+
+    def get_backup_dir(self) -> str:
+        return str(self._backup_dir)
 
     def set_makro_updates_repo(self, repo_url: str) -> str:
         config_path = resolve_macro_updater_config_path(self.paths)
         resolved = write_makro_updates_repo_to_updater_config(config_path, repo_url)
         self._makro_updates_repo = resolved
         return resolved
+
+    def set_backup_dir(self, backup_dir: str) -> str:
+        config_path = resolve_macro_updater_config_path(self.paths)
+        resolved = write_backup_dir_to_updater_config(config_path, backup_dir)
+        self._backup_dir = Path(resolved).expanduser()
+        return str(self._backup_dir)
 
     @staticmethod
     def _find_repo_root(start: Path) -> Path | None:
@@ -151,7 +169,7 @@ class UpdaterService:
             "freedi_cfg_exists": self.paths.freedi_cfg.exists(),
             "macros_cfg_exists": self.paths.macros_cfg.exists(),
             "temp_dir": str(self.paths.temp_dir),
-            "backup_dir": str(self.paths.backup_dir),
+            "backup_dir": str(self._backup_dir),
             "scan_cache_entries": len(self._scan_cache),
             "scan_cache_pruned": scan_cache_stats["removed"],
             "app_version": self._app_version,
@@ -467,11 +485,11 @@ class UpdaterService:
         return removed_dirs
 
     def list_backups(self) -> list[dict[str, Any]]:
-        if not self.paths.backup_dir.exists():
+        if not self._backup_dir.exists():
             return []
 
         items: list[dict[str, Any]] = []
-        for path in self.paths.backup_dir.glob("macros-*.cfg"):
+        for path in self._backup_dir.glob("macros-*.cfg"):
             if not path.is_file():
                 continue
             try:
@@ -490,9 +508,9 @@ class UpdaterService:
         return items
 
     def _create_backup(self, original_content: str) -> str:
-        self.paths.backup_dir.mkdir(parents=True, exist_ok=True)
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        backup_path = self.paths.backup_dir / f"macros-{ts}.cfg"
+        backup_path = self._backup_dir / f"macros-{ts}.cfg"
         backup_path.write_text(original_content, encoding="utf-8")
         self._prune_old_backups(max_backups=5)
         return str(backup_path)
@@ -503,7 +521,7 @@ class UpdaterService:
 
         backup_files = [
             path
-            for path in self.paths.backup_dir.glob("macros-*.cfg")
+            for path in self._backup_dir.glob("macros-*.cfg")
             if path.is_file()
         ]
         backup_files.sort(key=lambda path: path.name, reverse=True)
@@ -524,8 +542,8 @@ class UpdaterService:
         if not backup_name.endswith(".cfg"):
             raise ValueError("Invalid backup_name")
 
-        backup_path = (self.paths.backup_dir / backup_name).resolve()
-        backup_root = self.paths.backup_dir.resolve()
+        backup_path = (self._backup_dir / backup_name).resolve()
+        backup_root = self._backup_dir.resolve()
         try:
             backup_path.relative_to(backup_root)
         except ValueError as exc:
