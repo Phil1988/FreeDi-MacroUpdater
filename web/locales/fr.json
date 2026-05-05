@@ -33,6 +33,7 @@
     "scan": "Rechercher des mises \u00e0 jour",
     "apply": "Appliquer les modifications s\u00e9lectionn\u00e9es",
     "cleanCache": "Vider le cache temporaire",
+    "config": "Configuration",
     "note": "Une sauvegarde est toujours cr\u00e9\u00e9e avant toute \u00e9criture dans macros.cfg."
   },
   "summary": {
@@ -74,6 +75,13 @@
     "message": "Impossible d\u2019atteindre le service backend. V\u00e9rifiez que le service de mise \u00e0 jour et le proxy nginx fonctionnent.",
     "note": "L\u2019interface est en pause jusqu\u2019\u00e0 ce qu\u2019une connexion backend soit disponible.",
     "retry": "R\u00e9essayer la connexion"
+  },
+  "settings": {
+    "title": "Configuration de l'Updater",
+    "description": "Choisissez l'URL du d\u00e9p\u00f4t utilis\u00e9e pour les mises \u00e0 jour des macros.",
+    "repoLabel": "makro_updates_repo",
+    "cancel": "Annuler",
+    "save": "Enregistrer"
   },
   "bool": {
     "ready": "Pr\u00eat",
@@ -203,6 +211,22 @@
     },
     "configError": {
       "default": "Le backend n\u2019a pas pu fournir la configuration de l\u2019application."
+    },
+    "settingsLoadFailed": {
+      "title": "Impossible de charger les param\u00e8tres",
+      "default": "Le backend n'a pas renvoy\u00e9 les donn\u00e9es de configuration."
+    },
+    "settingsValidation": {
+      "title": "Param\u00e8tre invalide",
+      "repoRequired": "L'URL du d\u00e9p\u00f4t ne peut pas \u00eatre vide."
+    },
+    "settingsSaveFailed": {
+      "title": "Impossible d'enregistrer les param\u00e8tres",
+      "default": "Le backend a refus\u00e9 la mise \u00e0 jour des param\u00e8tres."
+    },
+    "settingsSaved": {
+      "title": "Param\u00e8tres enregistr\u00e9s",
+      "detail": "L'URL du d\u00e9p\u00f4t a \u00e9t\u00e9 mise \u00e0 jour et est active imm\u00e9diatement."
     },
     "backendUnavailableFetch": {
       "message": "Impossible d\u2019atteindre le service backend. V\u00e9rifiez que le service de mise \u00e0 jour et le proxy nginx fonctionnent."

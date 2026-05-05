@@ -33,6 +33,7 @@
     "scan": "Procurar atualizações",
     "apply": "Aplicar alterações selecionadas",
     "cleanCache": "Limpar cache temporário",
+    "config": "Configuração",
     "note": "Um backup é sempre criado antes de qualquer escrita em macros.cfg."
   },
   "summary": {
@@ -74,6 +75,13 @@
     "message": "Não é possível alcançar o serviço backend. Verifique se o serviço de atualização e o proxy nginx estão a funcionar.",
     "note": "A interface está em pausa até que uma ligação ao backend esteja disponível.",
     "retry": "Tentar novamente"
+  },
+  "settings": {
+    "title": "Configuração do Updater",
+    "description": "Escolha o URL do repositório usado para atualizações de macros.",
+    "repoLabel": "makro_updates_repo",
+    "cancel": "Cancelar",
+    "save": "Guardar"
   },
   "bool": {
     "ready": "Pronto",
@@ -203,6 +211,22 @@
     },
     "configError": {
       "default": "O backend não conseguiu fornecer a configuração da aplicação."
+    },
+    "settingsLoadFailed": {
+      "title": "Não foi possível carregar as configurações",
+      "default": "O backend não devolveu dados de configuração."
+    },
+    "settingsValidation": {
+      "title": "Configuração inválida",
+      "repoRequired": "O URL do repositório não pode estar vazio."
+    },
+    "settingsSaveFailed": {
+      "title": "Não foi possível guardar as configurações",
+      "default": "O backend rejeitou a atualização das configurações."
+    },
+    "settingsSaved": {
+      "title": "Configurações guardadas",
+      "detail": "O URL do repositório foi atualizado e está ativo imediatamente."
     },
     "backendUnavailableFetch": {
       "message": "Não é possível alcançar o serviço backend. Verifique se o serviço de atualização e o proxy nginx estão a funcionar."

@@ -33,6 +33,7 @@
     "scan": "Nach Updates suchen",
     "apply": "Ausgew\u00e4hlte \u00c4nderungen \u00fcbernehmen",
     "cleanCache": "Tempor\u00e4ren Cache leeren",
+    "config": "Konfiguration",
     "note": "Vor jedem Schreiben in macros.cfg wird automatisch ein Backup erstellt."
   },
   "summary": {
@@ -74,6 +75,13 @@
     "message": "Der Backend-Dienst ist nicht erreichbar. Bitte pr\u00fcfen, ob der Updater-Dienst und der nginx-Proxy laufen.",
     "note": "Die Oberfl\u00e4che ist pausiert, bis eine Backend-Verbindung verf\u00fcgbar ist.",
     "retry": "Verbindung erneut versuchen"
+  },
+  "settings": {
+    "title": "Updater-Konfiguration",
+    "description": "W\u00e4hlen Sie die Repository-URL f\u00fcr Makro-Updates.",
+    "repoLabel": "makro_updates_repo",
+    "cancel": "Abbrechen",
+    "save": "Speichern"
   },
   "bool": {
     "ready": "Bereit",
@@ -203,6 +211,22 @@
     },
     "configError": {
       "default": "Das Backend konnte die App-Konfiguration nicht bereitstellen."
+    },
+    "settingsLoadFailed": {
+      "title": "Einstellungen konnten nicht geladen werden",
+      "default": "Das Backend hat keine Einstellungsdaten zur\u00fcckgegeben."
+    },
+    "settingsValidation": {
+      "title": "Ung\u00fcltige Einstellung",
+      "repoRequired": "Die Repository-URL darf nicht leer sein."
+    },
+    "settingsSaveFailed": {
+      "title": "Einstellungen konnten nicht gespeichert werden",
+      "default": "Das Backend hat die Aktualisierung abgelehnt."
+    },
+    "settingsSaved": {
+      "title": "Einstellungen gespeichert",
+      "detail": "Die Repository-URL wurde aktualisiert und ist sofort aktiv."
     },
     "backendUnavailableFetch": {
       "message": "Der Backend-Dienst ist nicht erreichbar. Bitte pr\u00fcfen, ob der Updater-Dienst und der nginx-Proxy laufen."
