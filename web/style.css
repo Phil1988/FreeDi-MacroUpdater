@@ -14,11 +14,11 @@
   --card-strong: rgba(28, 36, 48, 0.94);
   --text: #ecf3ff;
   --muted: #94a6bc;
-  --accent: #4fd1b5;
-  --accent-strong: #1ea98f;
+  --accent: #4d9ef5;
+  --accent-strong: #1a6fd4;
   --border: rgba(148, 166, 188, 0.18);
   --shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
-  --success: #3ddc97;
+  --success: #60cfff;
   --warning: #ffbf69;
   --danger: #ff7a7a;
   --info: #7ec8ff;
@@ -33,7 +33,7 @@ body {
   font-family: "IBM Plex Sans", "Noto Sans", sans-serif;
   color: var(--text);
   background:
-    radial-gradient(circle at top left, rgba(79, 209, 181, 0.12) 0%, transparent 35%),
+    radial-gradient(circle at top left, rgba(77, 158, 245, 0.12) 0%, transparent 35%),
     radial-gradient(circle at 85% 15%, rgba(126, 200, 255, 0.12) 0%, transparent 28%),
     radial-gradient(circle at 70% 80%, rgba(255, 191, 105, 0.08) 0%, transparent 24%),
     var(--bg);
@@ -76,7 +76,7 @@ h1 {
   align-items: flex-end;
   padding: 1.5rem;
   background:
-    linear-gradient(135deg, rgba(79, 209, 181, 0.08), transparent 55%),
+    linear-gradient(135deg, rgba(77, 158, 245, 0.08), transparent 55%),
     linear-gradient(180deg, rgba(28, 36, 48, 0.96), rgba(16, 22, 30, 0.96));
 }
 
@@ -257,7 +257,7 @@ select {
 }
 
 .button-primary {
-  background: linear-gradient(135deg, var(--accent), #81e6d9);
+  background: linear-gradient(135deg, var(--accent), #7ec8ff);
 }
 
 .button-secondary {
@@ -270,10 +270,6 @@ select {
 .button-row {
   display: grid;
   gap: 0.7rem;
-}
-
-.apply-row {
-  margin-top: 0.9rem;
 }
 
 /* ── Language switcher ─────────────────────────────────────── */
@@ -335,7 +331,7 @@ select {
 }
 
 .summary-pill-modified strong {
-  color: var(--info);
+  color: #4ecb71;
 }
 
 .summary-pill-new strong {
@@ -347,7 +343,7 @@ select {
 }
 
 .summary-pill-selected strong {
-  color: var(--accent);
+  color: #a78bfa;
 }
 
 .notice-list,
@@ -518,41 +514,6 @@ select {
 .backup-controls {
   display: grid;
   gap: var(--gap-sm);
-}
-
-.backups-collapsible {
-  width: 100%;
-}
-
-.backups-collapsible-summary {
-  list-style: none;
-  display: flex;
-  justify-content: flex-start;
-  align-items: flex-start;
-  gap: var(--gap-md);
-  cursor: pointer;
-}
-
-.backups-collapsible-summary::-webkit-details-marker {
-  display: none;
-}
-
-.backups-collapsible-summary::before {
-  content: "▾";
-  color: var(--muted);
-  font-size: 1.1rem;
-  line-height: 1;
-  margin-top: 0.2rem;
-  transition: transform 140ms ease;
-  transform: rotate(-90deg);
-}
-
-.backups-collapsible[open] .backups-collapsible-summary::before {
-  transform: rotate(0deg);
-}
-
-.backups-collapsible-content {
-  margin-top: var(--gap-md);
 }
 
 select {
