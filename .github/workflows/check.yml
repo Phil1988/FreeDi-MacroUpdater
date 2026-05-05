@@ -28,6 +28,21 @@ jobs:
       - name: Run Ruff
         run: python -m ruff check .
 
+  locale-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Check locale sync
+        run: python -m freedi_updater.i18n_tools sync --dry-run --fail-on-change
+
   eslint:
     runs-on: ubuntu-latest
 

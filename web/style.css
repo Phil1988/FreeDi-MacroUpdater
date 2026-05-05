@@ -272,6 +272,10 @@ select {
   gap: 0.7rem;
 }
 
+.apply-row {
+  margin-top: 0.9rem;
+}
+
 /* ── Language switcher ─────────────────────────────────────── */
 .lang-switcher {
   position: absolute;
@@ -313,21 +317,21 @@ select {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
 }
 
 .summary-pill {
   border-radius: var(--radius-panel);
   border: 1px solid var(--border);
   background: var(--card-strong);
-  padding: 0.95rem;
+  padding: 0.75rem;
 }
 
 .summary-pill strong {
   display: block;
-  margin-top: 0.25rem;
-  font-size: 1.4rem;
+  margin-top: 0.2rem;
+  font-size: 1.2rem;
 }
 
 .summary-pill-modified strong {
@@ -340,6 +344,10 @@ select {
 
 .summary-pill-warning strong {
   color: var(--warning);
+}
+
+.summary-pill-selected strong {
+  color: var(--accent);
 }
 
 .notice-list,
@@ -512,6 +520,41 @@ select {
   gap: var(--gap-sm);
 }
 
+.backups-collapsible {
+  width: 100%;
+}
+
+.backups-collapsible-summary {
+  list-style: none;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: var(--gap-md);
+  cursor: pointer;
+}
+
+.backups-collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.backups-collapsible-summary::before {
+  content: "▾";
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  margin-top: 0.2rem;
+  transition: transform 140ms ease;
+  transform: rotate(-90deg);
+}
+
+.backups-collapsible[open] .backups-collapsible-summary::before {
+  transform: rotate(0deg);
+}
+
+.backups-collapsible-content {
+  margin-top: var(--gap-md);
+}
+
 select {
   appearance: none;
   width: 100%;
@@ -587,7 +630,6 @@ select optgroup {
     display: grid;
   }
 
-  .hero-meta,
   .summary-grid {
     grid-template-columns: 1fr;
   }

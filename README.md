@@ -136,6 +136,34 @@ python3 -m mypy --config-file mypy.ini .
 python3 -m ruff check .
 ```
 
+## Translation Workflow
+
+Keep development English-first by treating `web/locales/en.json` as the source of truth.
+
+Sync locale structure from English (adds missing keys, removes stale keys, and fills new keys with `TODO: ` placeholders):
+
+```bash
+python3 -m freedi_updater.i18n_tools sync
+```
+
+Preview sync changes without writing files:
+
+```bash
+python3 -m freedi_updater.i18n_tools sync --dry-run
+```
+
+Show missing/stale/placeholder translation keys per language:
+
+```bash
+python3 -m freedi_updater.i18n_tools report
+```
+
+CI-style check (fails if locale files are out of sync with English):
+
+```bash
+python3 -m freedi_updater.i18n_tools sync --dry-run --fail-on-change
+```
+
 ## Notes
 
 - `printer_model` in `freedi.cfg` must match the remote repository folder name exactly.

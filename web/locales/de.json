@@ -42,9 +42,13 @@
     "new": "Neu",
     "warnings": "Warnungen"
   },
+  "changes": {
+    "kicker": "Makro-\u00c4nderungen",
+    "heading": "Makro-\u00c4nderungen"
+  },
   "modified": {
     "kicker": "Ge\u00e4nderte Makros",
-    "heading": "Bestehende Makros pr\u00fcfen"
+    "heading": "Makro-Updates pr\u00fcfen"
   },
   "additions": {
     "kicker": "Neue Makros",

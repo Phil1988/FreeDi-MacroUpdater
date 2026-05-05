@@ -44,6 +44,17 @@ function getRequiredElement(id) {
   return element;
 }
 
+/**
+ * Resolve an optional DOM element by ID.
+ *
+ * @param {string} id - DOM id that may or may not exist in index.html.
+ * @returns {HTMLElement | null}
+ */
+function getOptionalElement(id) {
+  const element = document.getElementById(id);
+  return element || null;
+}
+
 const elements = {
   status: getRequiredElement('status'),
   modified: getRequiredElement('modified'),
@@ -55,7 +66,7 @@ const elements = {
   countModified: getRequiredElement('count-modified'),
   countNew: getRequiredElement('count-new'),
   countWarnings: getRequiredElement('count-warnings'),
-  currentScan: getRequiredElement('current-scan'),
+  currentScan: getOptionalElement('current-scan'),
   selectedCount: getRequiredElement('selected-count'),
   refreshStatus: getRequiredElement('refresh-status'),
   scan: getRequiredElement('scan'),
@@ -303,7 +314,9 @@ function updateSelectionCount() {
  * @param {string | null} scanId
  */
 function updateCurrentScan(scanId) {
-  elements.currentScan.textContent = scanId || i18n.t('header.chip.none');
+  if (elements.currentScan) {
+    elements.currentScan.textContent = scanId || i18n.t('header.chip.none');
+  }
 }
 
 /**

@@ -42,9 +42,13 @@
     "new": "Nuevos",
     "warnings": "Avisos"
   },
+  "changes": {
+    "kicker": "Cambios de macros",
+    "heading": "Cambios de macros"
+  },
   "modified": {
     "kicker": "Macros modificadas",
-    "heading": "Revisar macros existentes"
+    "heading": "Revisar actualizaciones de macros"
   },
   "additions": {
     "kicker": "Nuevas macros",

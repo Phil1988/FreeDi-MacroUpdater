@@ -42,9 +42,13 @@
     "new": "New",
     "warnings": "Warnings"
   },
+  "changes": {
+    "kicker": "Macro Changes",
+    "heading": "Macro Changes"
+  },
   "modified": {
     "kicker": "Modified Macros",
-    "heading": "Review Existing Macros"
+    "heading": "Review Macro Updates"
   },
   "additions": {
     "kicker": "New Macros",
@@ -52,7 +56,7 @@
   },
   "backups": {
     "kicker": "Backups",
-    "heading": "Restore Saved macros.cfg Copies",
+    "heading": "Restore macros.cfg Backups",
     "selectLabel": "Available backups",
     "refresh": "Refresh Backups",
     "restore": "Restore Selected Backup",

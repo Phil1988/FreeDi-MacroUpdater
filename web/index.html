@@ -25,16 +25,6 @@
         <h1 data-i18n="header.title">FreeDi Macro Updater</h1>
         <p class="sub" data-i18n="header.subtitle">Review upstream macro changes, choose what to update, and keep local backups recoverable.</p>
       </div>
-      <div class="hero-meta">
-        <div class="hero-chip">
-          <span class="hero-chip-label" data-i18n="header.chip.activeScan">Active Scan</span>
-          <strong id="current-scan">None</strong>
-        </div>
-        <div class="hero-chip">
-          <span class="hero-chip-label" data-i18n="header.chip.selectedChanges">Selected Changes</span>
-          <strong id="selected-count">0</strong>
-        </div>
-      </div>
     </header>
 
     <section class="layout-top">
@@ -44,7 +34,6 @@
             <p class="section-kicker" data-i18n="status.kicker">Status</p>
             <h2 data-i18n="status.heading">Printer Overview</h2>
           </div>
-          <button id="refresh-status" type="button" class="button button-secondary" data-i18n="status.refresh">Refresh Status</button>
         </div>
         <div id="status" class="status-grid" aria-live="polite"></div>
         <div id="result" class="result-panel" aria-live="polite"></div>
@@ -59,10 +48,9 @@
         </div>
         <div class="button-stack">
           <button id="scan" type="button" class="button button-primary" data-i18n="actions.scan">Scan For Updates</button>
-          <button id="apply" type="button" class="button button-primary" data-i18n="actions.apply">Apply Selected Changes</button>
           <button id="cleanup-cache" type="button" class="button button-secondary" data-i18n="actions.cleanCache">Clean Temporary Cache</button>
+          <button id="refresh-status" type="button" class="button button-secondary" data-i18n="status.refresh">Refresh Status</button>
         </div>
-        <p class="panel-note" data-i18n="actions.note">A backup is always created before any write to macros.cfg.</p>
       </section>
     </section>
 
@@ -86,6 +74,10 @@
           <span class="summary-label" data-i18n="summary.warnings">Warnings</span>
           <strong id="count-warnings">0</strong>
         </div>
+        <div class="summary-pill summary-pill-selected">
+          <span class="summary-label" data-i18n="header.chip.selectedChanges">Selected Changes</span>
+          <strong id="selected-count">0</strong>
+        </div>
       </div>
       <div id="warnings" class="notice-list" aria-live="polite"></div>
     </section>
@@ -93,14 +85,19 @@
     <section class="card">
       <div class="section-head">
         <div>
+            <p class="section-kicker" data-i18n="changes.kicker">Macro Changes</p>
+            <h2 data-i18n="changes.heading">Macro Changes</h2>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <div>
             <p class="section-kicker" data-i18n="modified.kicker">Modified Macros</p>
-            <h2 data-i18n="modified.heading">Review Existing Macros</h2>
+            <h2 data-i18n="modified.heading">Review Macro Updates</h2>
         </div>
       </div>
       <div id="modified"></div>
-    </section>
 
-    <section class="card">
       <div class="section-head">
         <div>
             <p class="section-kicker" data-i18n="additions.kicker">New Macros</p>
@@ -108,24 +105,38 @@
         </div>
       </div>
       <div id="new"></div>
+
+      <div class="button-row apply-row">
+        <button
+          id="apply"
+          type="button"
+          class="button button-primary"
+          data-i18n="actions.note"
+          data-i18n-attr="title"
+        ><span data-i18n="actions.apply">Apply Selected Changes</span></button>
+      </div>
     </section>
 
     <section class="card backups-card">
-      <div class="section-head">
-        <div>
-            <p class="section-kicker" data-i18n="backups.kicker">Backups</p>
-            <h2 data-i18n="backups.heading">Restore Saved macros.cfg Copies</h2>
+      <details class="backups-collapsible">
+        <summary class="backups-collapsible-summary">
+          <div>
+              <p class="section-kicker" data-i18n="backups.kicker">Backups</p>
+              <h2 data-i18n="backups.heading">Restore macros.cfg Backups</h2>
+          </div>
+        </summary>
+        <div class="backups-collapsible-content">
+          <div class="backup-controls">
+            <label class="field-label" for="backup-select" data-i18n="backups.selectLabel">Available backups</label>
+            <select id="backup-select"></select>
+            <div class="button-row">
+              <button id="refresh-backups" type="button" class="button button-secondary" data-i18n="backups.refresh">Refresh Backups</button>
+              <button id="restore-backup" type="button" class="button button-primary" data-i18n="backups.restore">Restore Selected Backup</button>
+            </div>
+          </div>
+          <div id="backup-meta" class="backup-meta"></div>
         </div>
-      </div>
-      <div class="backup-controls">
-        <label class="field-label" for="backup-select" data-i18n="backups.selectLabel">Available backups</label>
-        <select id="backup-select"></select>
-        <div class="button-row">
-          <button id="refresh-backups" type="button" class="button button-secondary" data-i18n="backups.refresh">Refresh Backups</button>
-          <button id="restore-backup" type="button" class="button button-primary" data-i18n="backups.restore">Restore Selected Backup</button>
-        </div>
-      </div>
-      <div id="backup-meta" class="backup-meta"></div>
+      </details>
     </section>
 
     <footer class="page-footer" aria-live="polite">
