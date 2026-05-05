@@ -101,16 +101,82 @@ const appState = {
  * @returns {string} Empty string for root deployments or the known prefixed path.
  */
 function detectBasePath() {
+  const knownSegment = CONFIG.KNOWN_BASE_PATH.replace(/^\/+|\/+$/g, '');
+
+  // Prefer script source path because embedded UIs may hide mount prefixes in
+  // window.location.pathname.
+  const scripts = Array.from(document.getElementsByTagName('script'));
+  for (const script of scripts) {
+    const src = script.getAttribute('src') || '';
+    if (!src) {
+      continue;
+    }
+    const pathname = new window.URL(src, window.location.href).pathname;
+    const scriptSegments = pathname.split('/').filter((segment) => segment.length > 0);
+    const scriptKnownIndex = scriptSegments.indexOf(knownSegment);
+    if (scriptKnownIndex !== -1) {
+      return `/${scriptSegments.slice(0, scriptKnownIndex + 1).join('/')}`;
+    }
+  }
+
   // The app can run either at `/` during development or under `/freedi-macros` via nginx.
-  const knownPrefix = CONFIG.KNOWN_BASE_PATH;
-  const path = (window.location.pathname || '').replace(/\/+$/, '');
-  if (path === knownPrefix || path.startsWith(`${knownPrefix}/`)) {
-    return knownPrefix;
+  // Some printer UIs may prepend an additional path segment, so derive the full prefix
+  // up to and including the known mount segment when present.
+  const segments = (window.location.pathname || '')
+    .split('/')
+    .filter((segment) => segment.length > 0);
+  const knownIndex = segments.indexOf(knownSegment);
+  if (knownIndex !== -1) {
+    return `/${segments.slice(0, knownIndex + 1).join('/')}`;
   }
   return '';
 }
 
-const basePath = detectBasePath();
+let basePath = detectBasePath();
+
+/**
+ * Normalize a mount prefix into either '' or '/segment/...'.
+ *
+ * @param {string} prefix
+ * @returns {string}
+ */
+function normalizeBasePrefix(prefix) {
+  if (prefix === '.') {
+    return '.';
+  }
+  if (!prefix) {
+    return '';
+  }
+  const trimmed = String(prefix).trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '/') {
+    return '';
+  }
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+/**
+ * Return unique candidate mount prefixes in priority order.
+ *
+ * @returns {string[]}
+ */
+function getApiBaseCandidates() {
+  const candidates = [
+    '.',
+    basePath,
+    detectBasePath(),
+    CONFIG.KNOWN_BASE_PATH,
+    '',
+  ];
+
+  const unique = [];
+  for (const candidate of candidates) {
+    const normalized = normalizeBasePrefix(candidate);
+    if (!unique.includes(normalized)) {
+      unique.push(normalized);
+    }
+  }
+  return unique;
+}
 
 /**
  * Build an API URL path that works for both root and prefixed deployments.
@@ -119,7 +185,34 @@ const basePath = detectBasePath();
  * @returns {string}
  */
 function buildApiPath(path) {
+  if (basePath === '.') {
+    return `api${path}`;
+  }
   return `${basePath}/api${path}`;
+}
+
+/**
+ * Extract a readable API error message from common backend payload shapes.
+ *
+ * @param {any} data
+ * @param {number} status
+ * @returns {string}
+ */
+function getApiErrorMessage(data, status) {
+  if (data && typeof data === 'object') {
+    if (typeof data.error === 'string' && data.error.trim()) {
+      return data.error;
+    }
+    if (data.error && typeof data.error === 'object') {
+      if (typeof data.error.message === 'string' && data.error.message.trim()) {
+        return data.error.message;
+      }
+      if (typeof data.error.error === 'string' && data.error.error.trim()) {
+        return data.error.error;
+      }
+    }
+  }
+  return `${status}`;
 }
 
 /**
@@ -984,11 +1077,41 @@ function setBackupOptions(backups) {
  * @returns {Promise<void>}
  */
 async function refreshRuntimeConfig() {
-  const { response, data } = await fetchJson(buildApiPath('/config'));
-  if (!response.ok) {
-    throw new Error(data.error || i18n.t('result.configError.default'));
+  const errors = [];
+  let sawOnlyNotFound = true;
+
+  for (const candidate of getApiBaseCandidates()) {
+    const configPath = candidate === '.' ? 'api/config' : `${candidate}/api/config`;
+    try {
+      const { response, data } = await fetchJson(configPath);
+      if (!response.ok) {
+        const errorMessage = getApiErrorMessage(data, response.status);
+        errors.push(`${configPath}: ${errorMessage}`);
+        if (!/not found/i.test(errorMessage)) {
+          sawOnlyNotFound = false;
+        }
+        continue;
+      }
+
+      basePath = candidate;
+      appState.cleanupDefaults = normalizeCleanupDefaults(data.cleanup_defaults);
+      return;
+    } catch (err) {
+      const errorMessage = String(err);
+      errors.push(`${configPath}: ${errorMessage}`);
+      if (!/not found/i.test(errorMessage)) {
+        sawOnlyNotFound = false;
+      }
+    }
   }
-  appState.cleanupDefaults = normalizeCleanupDefaults(data.cleanup_defaults);
+
+  // Older backend versions may not expose /api/config. Keep built-in defaults
+  // without blocking the UI in that compatibility case.
+  if (errors.length > 0 && sawOnlyNotFound) {
+    return;
+  }
+
+  throw new Error(errors.join(' | ') || i18n.t('result.configError.default'));
 }
 
 /**
