@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from freedi_updater.config import RuntimePaths
+from freedi_updater.config import DEFAULT_MAKRO_UPDATES_REPO, RuntimePaths
 from freedi_updater.git_source import ManifestMacro, ModelManifest
 from freedi_updater.updater import UpdaterService
 
@@ -67,6 +67,59 @@ class UpdaterTests(unittest.TestCase):
 
             self.assertIn("app_version", status)
             self.assertEqual(status["app_version"], "v1.2.3 - 4")
+
+    def test_service_appends_default_makro_updates_repo_on_init(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+
+            UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            content = freedi_cfg.read_text(encoding="utf-8")
+            self.assertIn(
+                f"makro_updates_repo: {DEFAULT_MAKRO_UPDATES_REPO}\n",
+                content,
+            )
+
+    def test_scan_uses_configured_makro_updates_repo(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            macros_cfg = cfg_dir / "macros.cfg"
+            freedi_cfg.write_text(
+                "printer_model: q1_pro\n"
+                "makro_updates_repo: https://github.com/acme/repo\n",
+                encoding="utf-8",
+            )
+            macros_cfg.write_text("", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=macros_cfg,
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                )
+            )
+
+            manifest = ModelManifest(macros=[])
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest) as fetch:
+                service.scan()
+
+            fetch.assert_called_once_with("q1_pro", "https://github.com/acme/repo")
 
     def test_scan_returns_modified_and_new(self):
         with tempfile.TemporaryDirectory() as td:
@@ -126,7 +179,8 @@ class UpdaterTests(unittest.TestCase):
             )
 
             with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
-                "freedi_updater.updater.fetch_macro_json", side_effect=lambda path: payloads[path]
+                "freedi_updater.updater.fetch_macro_json",
+                side_effect=lambda path, _repo: payloads[path],
             ):
                 scan = service.scan()
 

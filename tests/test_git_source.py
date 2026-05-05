@@ -17,11 +17,22 @@ class GitSourceTests(unittest.TestCase):
         )
 
         with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
-            manifest = fetch_manifest("q1_pro")
+            manifest = fetch_manifest("q1_pro", "https://github.com/acme/repo")
 
         self.assertEqual(len(manifest.macros), 1)
         self.assertEqual(manifest.macros[0].macro_name, "BEEP")
         self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.json")
+
+    def test_fetch_manifest_uses_configured_repo_url(self):
+        with patch(
+            "freedi_updater.git_source._download_text",
+            return_value='{"macros": []}',
+        ) as download:
+            fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+        download.assert_called_once_with(
+            "https://raw.githubusercontent.com/acme/repo/main/freedi/q1_pro/manifest.json"
+        )
 
     def test_fetch_manifest_rejects_invalid_macros_shape(self):
         with patch("freedi_updater.git_source._download_text", return_value='{"macros": {}}'):
@@ -38,7 +49,11 @@ class GitSourceTests(unittest.TestCase):
             return_value='{"macro_name": "BEEP"}',
         ):
             with self.assertRaises(SourceError):
-                fetch_macro_json("freedi/q1_pro/BEEP.json")
+                fetch_macro_json("freedi/q1_pro/BEEP.json", "https://github.com/acme/repo")
+
+    def test_fetch_macro_json_rejects_non_github_repo(self):
+        with self.assertRaises(SourceError):
+            fetch_macro_json("freedi/q1_pro/BEEP.json", "https://example.com/acme/repo")
 
 
 if __name__ == "__main__":

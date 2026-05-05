@@ -121,7 +121,7 @@ Server listens on `0.0.0.0:8000`.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -p "test_*.py" -v
+python3 -m unittest -v
 ```
 
 ## Type Checking
@@ -167,5 +167,7 @@ python3 -m freedi_updater.i18n_tools sync --dry-run --fail-on-change
 ## Notes
 
 - `printer_model` in `freedi.cfg` must match the remote repository folder name exactly.
+- On startup, the app appends `makro_updates_repo: https://github.com/Shadowrom2020/KlipperVault-Online-Updates` to `freedi.cfg` when the key is missing.
+- `makro_updates_repo` must be a GitHub repository URL (`https://github.com/<owner>/<repo>`). Update fetch paths are derived from this setting.
 - Only modified/new macros are applied; delete/removal workflow is intentionally not implemented.
 - Diff/compare logic ignores comment lines starting with `#`.

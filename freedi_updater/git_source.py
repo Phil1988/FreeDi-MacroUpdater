@@ -16,8 +16,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable
 from urllib import request
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 
-RAW_BASE = "https://raw.githubusercontent.com/Shadowrom2020/KlipperVault-Online-Updates/main"
+from .config import DEFAULT_MAKRO_UPDATES_REPO
+
 MAX_BYTES = 2 * 1024 * 1024
 MAX_RETRIES = 2
 RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
@@ -88,14 +90,33 @@ def _download_text(url: str, timeout: float = 8.0) -> str:
     raise SourceError(f"Network error for {url}")
 
 
-def _manifest_url(model: str) -> str:
-    return f"{RAW_BASE}/freedi/{model}/manifest.json"
+def _raw_base_from_repo_url(repo_url: str) -> str:
+    parsed = urlparse((repo_url or "").strip())
+    if parsed.scheme != "https" or parsed.netloc != "github.com":
+        raise SourceError("makro_updates_repo must be a GitHub https repository URL")
+
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) != 2:
+        raise SourceError("makro_updates_repo must look like https://github.com/<owner>/<repo>")
+
+    owner, repo = parts
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    if not owner or not repo:
+        raise SourceError("makro_updates_repo must look like https://github.com/<owner>/<repo>")
+
+    return f"https://raw.githubusercontent.com/{owner}/{repo}/main"
 
 
-def fetch_manifest(model: str) -> ModelManifest:
+def _manifest_url(model: str, repo_url: str) -> str:
+    raw_base = _raw_base_from_repo_url(repo_url)
+    return f"{raw_base}/freedi/{model}/manifest.json"
+
+
+def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> ModelManifest:
     """Fetch and validate the manifest for a printer model."""
 
-    data = json.loads(_download_text(_manifest_url(model)))
+    data = json.loads(_download_text(_manifest_url(model, repo_url)))
     if not isinstance(data, dict):
         raise SourceError("Invalid manifest JSON")
 
@@ -128,11 +149,15 @@ def fetch_manifest(model: str) -> ModelManifest:
     return ModelManifest(macros=macros)
 
 
-def fetch_macro_json(path_in_repo: str) -> Dict[str, Any]:
+def fetch_macro_json(
+    path_in_repo: str,
+    repo_url: str = DEFAULT_MAKRO_UPDATES_REPO,
+) -> Dict[str, Any]:
     """Fetch a single macro JSON payload and require an embedded `section_text`."""
 
     safe_path = _normalize_repo_path(path_in_repo)
-    url = f"{RAW_BASE}/{safe_path}"
+    raw_base = _raw_base_from_repo_url(repo_url)
+    url = f"{raw_base}/{safe_path}"
     payload = json.loads(_download_text(url))
     if not isinstance(payload, dict):
         raise SourceError(f"Invalid macro JSON for {safe_path}")

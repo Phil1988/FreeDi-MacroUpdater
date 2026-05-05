@@ -27,7 +27,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypedDict
 
-from .config import RuntimePaths, read_printer_model
+from .config import (
+    DEFAULT_MAKRO_UPDATES_REPO,
+    RuntimePaths,
+    ensure_makro_updates_repo_entry,
+    read_makro_updates_repo,
+    read_printer_model,
+)
 from .git_source import (
     ManifestMacro,
     SourceError,
@@ -68,6 +74,14 @@ class UpdaterService:
         self.paths = paths
         self._scan_cache: dict[str, ScanCacheEntry] = {}
         self._app_version = self._detect_app_version()
+        self._makro_updates_repo = self._resolve_makro_updates_repo()
+
+    def _resolve_makro_updates_repo(self) -> str:
+        try:
+            ensure_makro_updates_repo_entry(self.paths.freedi_cfg)
+            return read_makro_updates_repo(self.paths.freedi_cfg)
+        except (OSError, ValueError):
+            return DEFAULT_MAKRO_UPDATES_REPO
 
     @staticmethod
     def _find_repo_root(start: Path) -> Path | None:
@@ -129,6 +143,7 @@ class UpdaterService:
             "scan_cache_entries": len(self._scan_cache),
             "scan_cache_pruned": scan_cache_stats["removed"],
             "app_version": self._app_version,
+            "makro_updates_repo": self._makro_updates_repo,
         }
 
         if self.paths.freedi_cfg.exists():
@@ -346,7 +361,7 @@ class UpdaterService:
         manifest_macro: ManifestMacro,
         macro_cache_path: Path,
     ) -> tuple[str | None, str | None]:
-        macro_payload = fetch_macro_json(manifest_macro.path)
+        macro_payload = fetch_macro_json(manifest_macro.path, self._makro_updates_repo)
         if not self._checksum_matches(manifest_macro.checksum_sha256, macro_payload):
             return None, "checksum_mismatch"
 
@@ -532,7 +547,7 @@ class UpdaterService:
         local_macros = parse_macros_from_cfg(local_content)
 
         try:
-            manifest = fetch_manifest(printer_model)
+            manifest = fetch_manifest(printer_model, self._makro_updates_repo)
         except SourceError as exc:
             msg = str(exc)
             if "404" in msg:
