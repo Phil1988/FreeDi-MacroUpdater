@@ -777,6 +777,7 @@ class UpdaterTests(unittest.TestCase):
             cfg_dir.mkdir(parents=True)
             backup_dir = temp / "backups"
             backup_dir.mkdir(parents=True)
+            config_dir = temp / "updater_config"
 
             freedi_cfg = cfg_dir / "freedi.cfg"
             macros_cfg = cfg_dir / "macros.cfg"
@@ -792,6 +793,8 @@ class UpdaterTests(unittest.TestCase):
                     macros_cfg=macros_cfg,
                     backup_dir=backup_dir,
                     temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_dir / "config.ini",
                 )
             )
 
@@ -806,6 +809,7 @@ class UpdaterTests(unittest.TestCase):
             cfg_dir.mkdir(parents=True)
             backup_dir = temp / "backups"
             backup_dir.mkdir(parents=True)
+            config_dir = temp / "updater_config"
 
             freedi_cfg = cfg_dir / "freedi.cfg"
             macros_cfg = cfg_dir / "macros.cfg"
@@ -821,6 +825,8 @@ class UpdaterTests(unittest.TestCase):
                     macros_cfg=macros_cfg,
                     backup_dir=backup_dir,
                     temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_dir / "config.ini",
                 )
             )
 
@@ -838,6 +844,7 @@ class UpdaterTests(unittest.TestCase):
             cfg_dir.mkdir(parents=True)
             backup_dir = temp / "backups"
             backup_dir.mkdir(parents=True)
+            config_dir = temp / "updater_config"
 
             freedi_cfg = cfg_dir / "freedi.cfg"
             macros_cfg = cfg_dir / "macros.cfg"
@@ -856,6 +863,8 @@ class UpdaterTests(unittest.TestCase):
                     macros_cfg=macros_cfg,
                     backup_dir=backup_dir,
                     temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_dir / "config.ini",
                 )
             )
 
