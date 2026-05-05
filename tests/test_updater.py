@@ -97,7 +97,10 @@ class UpdaterTests(unittest.TestCase):
 
             self.assertTrue(config_path.exists())
             self.assertEqual(service.status()["makro_updates_repo"], DEFAULT_MAKRO_UPDATES_REPO)
-            self.assertEqual(read_makro_updates_repo_from_updater_config(config_path), DEFAULT_MAKRO_UPDATES_REPO)
+            self.assertEqual(
+                read_makro_updates_repo_from_updater_config(config_path),
+                DEFAULT_MAKRO_UPDATES_REPO,
+            )
 
     def test_service_uses_default_repo_when_freedi_section_missing(self):
         with tempfile.TemporaryDirectory() as td:

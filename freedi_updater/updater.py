@@ -30,10 +30,10 @@ from typing import Any, TypedDict
 from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
-    read_makro_updates_repo_from_updater_config,
-    resolve_macro_updater_config_path,
     ensure_update_dialog_macro,
+    read_makro_updates_repo_from_updater_config,
     read_printer_model,
+    resolve_macro_updater_config_path,
     write_makro_updates_repo_to_updater_config,
 )
 from .git_source import (

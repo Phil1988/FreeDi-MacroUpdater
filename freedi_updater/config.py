@@ -20,9 +20,12 @@ DEFAULT_UPDATE_DIALOG_MACRO = (
     "[gcode_macro UPDATE_DIALOG]\n"
     "gcode:\n"
     "    RESPOND TYPE=command MSG=\"action:prompt_begin Macro Updates available.\"\n"
-    "    RESPOND TYPE=command MSG=\"action:prompt_text There are updated macros available online.\"\n"
+    "    RESPOND TYPE=command "
+    "MSG=\"action:prompt_text There are updated macros available online.\"\n"
     "    RESPOND TYPE=command MSG=\"action:prompt_text Check FreeDi Macros for details.\"\n"
-    "    RESPOND TYPE=command MSG=\"action:prompt_button OK|RESPOND TYPE=command MSG=action:prompt_end|primary\"\n"
+    "    RESPOND TYPE=command "
+    "MSG=\"action:prompt_button "
+    "OK|RESPOND TYPE=command MSG=action:prompt_end|primary\"\n"
     "    RESPOND TYPE=command MSG=\"action:prompt_show\"\n"
 )
 LOGGER = logging.getLogger(__name__)
@@ -53,7 +56,11 @@ def default_runtime_paths() -> RuntimePaths:
 
 
 def resolve_config_dir(paths: RuntimePaths) -> Path:
-    return paths.config_dir if paths.config_dir is not None else Path.home() / ".config" / "macro_updater"
+    return (
+        paths.config_dir
+        if paths.config_dir is not None
+        else Path.home() / ".config" / "macro_updater"
+    )
 
 
 def resolve_macro_updater_config_path(paths: RuntimePaths) -> Path:

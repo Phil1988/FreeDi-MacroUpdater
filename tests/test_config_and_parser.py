@@ -13,8 +13,8 @@ from freedi_updater.config import (
     ensure_update_dialog_macro,
     extract_makro_updates_repo,
     extract_printer_model,
-    read_makro_updates_repo_from_updater_config,
     read_makro_updates_repo,
+    read_makro_updates_repo_from_updater_config,
     read_printer_model,
     write_makro_updates_repo_to_updater_config,
 )
