@@ -7,11 +7,16 @@ from pathlib import Path
 
 from freedi_updater.config import (
     DEFAULT_MAKRO_UPDATES_REPO,
+    DEFAULT_UPDATE_DIALOG_MACRO,
+    ensure_macro_updater_config_file,
     ensure_makro_updates_repo_entry,
+    ensure_update_dialog_macro,
     extract_makro_updates_repo,
     extract_printer_model,
+    read_makro_updates_repo_from_updater_config,
     read_makro_updates_repo,
     read_printer_model,
+    write_makro_updates_repo_to_updater_config,
 )
 from freedi_updater.macro_parser import parse_macros_from_cfg
 
@@ -45,24 +50,68 @@ class ConfigAndParserTests(unittest.TestCase):
             )
             self.assertEqual(read_makro_updates_repo(path), "https://github.com/acme/repo")
 
-    def test_ensure_makro_updates_repo_entry_appends_default_when_missing(self):
+    def test_ensure_makro_updates_repo_entry_inserts_into_freedi_section(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "freedi.cfg"
-            path.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            path.write_text(
+                "[freedi]\n"
+                "printer_model: q1_pro\n"
+                "\n"
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+                encoding="utf-8",
+            )
 
             changed = ensure_makro_updates_repo_entry(path)
 
             self.assertTrue(changed)
-            updated = path.read_text(encoding="utf-8")
-            self.assertIn(
-                f"makro_updates_repo: {DEFAULT_MAKRO_UPDATES_REPO}\n",
-                updated,
+            updated_lines = path.read_text(encoding="utf-8").splitlines()
+            repo_line = f"makro_updates_repo: {DEFAULT_MAKRO_UPDATES_REPO}"
+            self.assertIn(repo_line, updated_lines)
+            self.assertLess(
+                updated_lines.index(repo_line),
+                updated_lines.index("[gcode_macro PRINT_START]"),
+            )
+
+    def test_ensure_makro_updates_repo_entry_inserts_when_freedi_section_is_last(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "freedi.cfg"
+            path.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            changed = ensure_makro_updates_repo_entry(path)
+
+            self.assertTrue(changed)
+            updated_lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(
+                updated_lines,
+                [
+                    "[freedi]",
+                    "printer_model: q1_pro",
+                    f"makro_updates_repo: {DEFAULT_MAKRO_UPDATES_REPO}",
+                ],
+            )
+
+    def test_ensure_makro_updates_repo_entry_warns_and_skips_without_freedi_section(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "freedi.cfg"
+            original = "printer_model: q1_pro\n"
+            path.write_text(original, encoding="utf-8")
+
+            with self.assertLogs("freedi_updater.config", level="WARNING") as logs:
+                changed = ensure_makro_updates_repo_entry(path)
+
+            self.assertFalse(changed)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertTrue(
+                any("missing [freedi] section" in message for message in logs.output)
             )
 
     def test_ensure_makro_updates_repo_entry_is_idempotent(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "freedi.cfg"
             path.write_text(
+                "[freedi]\n"
                 "printer_model: q1_pro\n"
                 "makro_updates_repo: https://github.com/acme/repo\n",
                 encoding="utf-8",
@@ -73,6 +122,66 @@ class ConfigAndParserTests(unittest.TestCase):
             self.assertFalse(changed)
             updated = path.read_text(encoding="utf-8")
             self.assertEqual(updated.count("makro_updates_repo:"), 1)
+
+    def test_ensure_update_dialog_macro_appends_to_end_when_missing(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "freedi.cfg"
+            path.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            changed = ensure_update_dialog_macro(path)
+
+            self.assertTrue(changed)
+            updated = path.read_text(encoding="utf-8")
+            self.assertTrue(updated.endswith(DEFAULT_UPDATE_DIALOG_MACRO))
+
+    def test_ensure_update_dialog_macro_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "freedi.cfg"
+            path.write_text(
+                "[freedi]\nprinter_model: q1_pro\n\n"
+                f"{DEFAULT_UPDATE_DIALOG_MACRO}",
+                encoding="utf-8",
+            )
+
+            changed = ensure_update_dialog_macro(path)
+
+            self.assertFalse(changed)
+            updated = path.read_text(encoding="utf-8")
+            self.assertEqual(updated.count("[gcode_macro UPDATE_DIALOG]"), 1)
+
+    def test_ensure_macro_updater_config_file_creates_missing_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "nested" / "config" / "config.ini"
+
+            ensure_macro_updater_config_file(config_path)
+
+            self.assertTrue(config_path.exists())
+            self.assertTrue(config_path.is_file())
+
+    def test_read_makro_updates_repo_from_updater_config_uses_default_on_first_run(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "macro_updater" / "config.ini"
+
+            repo = read_makro_updates_repo_from_updater_config(config_path)
+
+            self.assertEqual(repo, DEFAULT_MAKRO_UPDATES_REPO)
+            self.assertIn("makro_updates_repo", config_path.read_text(encoding="utf-8"))
+
+    def test_write_makro_updates_repo_to_updater_config_persists_value(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "macro_updater" / "config.ini"
+
+            write_makro_updates_repo_to_updater_config(config_path, "https://github.com/acme/repo")
+            repo = read_makro_updates_repo_from_updater_config(config_path)
+
+            self.assertEqual(repo, "https://github.com/acme/repo")
+
+    def test_write_makro_updates_repo_to_updater_config_rejects_empty_value(self):
+        with tempfile.TemporaryDirectory() as td:
+            config_path = Path(td) / "macro_updater" / "config.ini"
+
+            with self.assertRaises(ValueError):
+                write_makro_updates_repo_to_updater_config(config_path, "   ")
 
     def test_parse_macros(self):
         content = (

@@ -277,6 +277,37 @@ select {
   position: absolute;
   top: 1rem;
   right: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.icon-button {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(77, 158, 245, 0.14);
+  outline: none;
+}
+
+.icon-button svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
 }
 
 .lang-select {
@@ -570,6 +601,34 @@ select optgroup {
 .backend-modal-note {
   margin: 0;
   color: var(--muted);
+}
+
+.settings-modal {
+  gap: 1rem;
+}
+
+.settings-field {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.settings-input {
+  width: 100%;
+  background: var(--card-strong);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 0.85rem;
+  font: inherit;
+}
+
+.settings-input:focus {
+  outline: 2px solid rgba(77, 158, 245, 0.5);
+  border-color: var(--accent);
+}
+
+.settings-buttons {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .page-footer {

@@ -30,9 +30,11 @@ from typing import Any, TypedDict
 from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
-    ensure_makro_updates_repo_entry,
-    read_makro_updates_repo,
+    read_makro_updates_repo_from_updater_config,
+    resolve_macro_updater_config_path,
+    ensure_update_dialog_macro,
     read_printer_model,
+    write_makro_updates_repo_to_updater_config,
 )
 from .git_source import (
     ManifestMacro,
@@ -78,10 +80,20 @@ class UpdaterService:
 
     def _resolve_makro_updates_repo(self) -> str:
         try:
-            ensure_makro_updates_repo_entry(self.paths.freedi_cfg)
-            return read_makro_updates_repo(self.paths.freedi_cfg)
+            ensure_update_dialog_macro(self.paths.freedi_cfg)
+            config_path = resolve_macro_updater_config_path(self.paths)
+            return read_makro_updates_repo_from_updater_config(config_path)
         except (OSError, ValueError):
             return DEFAULT_MAKRO_UPDATES_REPO
+
+    def get_makro_updates_repo(self) -> str:
+        return self._makro_updates_repo
+
+    def set_makro_updates_repo(self, repo_url: str) -> str:
+        config_path = resolve_macro_updater_config_path(self.paths)
+        resolved = write_makro_updates_repo_to_updater_config(config_path, repo_url)
+        self._makro_updates_repo = resolved
+        return resolved
 
     @staticmethod
     def _find_repo_root(start: Path) -> Path | None:

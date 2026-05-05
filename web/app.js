@@ -72,6 +72,7 @@ const elements = {
   scan: getRequiredElement('scan'),
   apply: getRequiredElement('apply'),
   cleanupCache: getRequiredElement('cleanup-cache'),
+  openSettings: getRequiredElement('open-settings'),
   refreshBackups: getRequiredElement('refresh-backups'),
   restoreBackup: getRequiredElement('restore-backup'),
   appVersion: getRequiredElement('app-version'),
@@ -82,6 +83,7 @@ const actionButtons = [
   elements.scan,
   elements.apply,
   elements.cleanupCache,
+  elements.openSettings,
   elements.refreshBackups,
   elements.restoreBackup,
 ];
@@ -93,6 +95,7 @@ const appState = {
   busyCount: 0,
   backendBlocked: false,
   cleanupDefaults: { ...CONFIG.CLEANUP_DEFAULTS },
+  makroUpdatesRepo: '',
 };
 
 /**
@@ -311,6 +314,138 @@ function createBackendUnavailableModal() {
 }
 
 const backendModal = createBackendUnavailableModal();
+
+/**
+ * Create and attach the settings modal used to edit the repo URL.
+ *
+ * @returns {{overlay: HTMLElement, repoInput: HTMLInputElement, saveButton: HTMLButtonElement, cancelButton: HTMLButtonElement}}
+ */
+function createSettingsModal() {
+  const overlay = createElement('div', 'backend-modal-overlay backend-modal-hidden');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'settings-modal-title');
+
+  const modal = createElement('div', 'backend-modal settings-modal');
+  const title = createElement('h2', 'backend-modal-title');
+  title.id = 'settings-modal-title';
+  title.setAttribute('data-i18n', 'settings.title');
+
+  const description = createElement('p', 'backend-modal-message');
+  description.setAttribute('data-i18n', 'settings.description');
+
+  const fieldWrap = createElement('div', 'settings-field');
+  const label = createElement('label', 'field-label');
+  label.setAttribute('for', 'settings-repo-input');
+  label.setAttribute('data-i18n', 'settings.repoLabel');
+  const repoInput = createElement('input', 'settings-input');
+  repoInput.id = 'settings-repo-input';
+  repoInput.type = 'url';
+  repoInput.placeholder = 'https://github.com/owner/repo';
+  repoInput.autocomplete = 'off';
+  repoInput.spellcheck = false;
+
+  fieldWrap.appendChild(label);
+  fieldWrap.appendChild(repoInput);
+
+  const buttonRow = createElement('div', 'button-row settings-buttons');
+  const cancelButton = createElement('button', 'button button-secondary');
+  cancelButton.type = 'button';
+  cancelButton.setAttribute('data-i18n', 'settings.cancel');
+  const saveButton = createElement('button', 'button button-primary');
+  saveButton.type = 'button';
+  saveButton.setAttribute('data-i18n', 'settings.save');
+
+  buttonRow.appendChild(cancelButton);
+  buttonRow.appendChild(saveButton);
+
+  modal.appendChild(title);
+  modal.appendChild(description);
+  modal.appendChild(fieldWrap);
+  modal.appendChild(buttonRow);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  return { overlay, repoInput, saveButton, cancelButton };
+}
+
+const settingsModal = createSettingsModal();
+
+/**
+ * Show or hide the settings dialog.
+ *
+ * @param {boolean} visible
+ */
+function setSettingsVisible(visible) {
+  if (visible) {
+    settingsModal.overlay.classList.remove('backend-modal-hidden');
+    settingsModal.repoInput.focus();
+    settingsModal.repoInput.select();
+    return;
+  }
+
+  settingsModal.overlay.classList.add('backend-modal-hidden');
+}
+
+/**
+ * Fetch settings payload from backend and sync local state.
+ *
+ * @returns {Promise<string>}
+ */
+async function refreshSettings() {
+  const { response, data } = await fetchJson(buildApiPath('/settings'));
+  if (!response.ok) {
+    throw new Error(data.error || i18n.t('result.settingsLoadFailed.default'));
+  }
+
+  const repo = typeof data.makro_updates_repo === 'string' ? data.makro_updates_repo : '';
+  appState.makroUpdatesRepo = repo;
+  return repo;
+}
+
+/**
+ * Open the settings modal and preload the current repository URL.
+ *
+ * @returns {Promise<void>}
+ */
+async function openSettingsDialog() {
+  return withBusyAction(async () => {
+    const repo = await refreshSettings();
+    settingsModal.repoInput.value = repo;
+    setSettingsVisible(true);
+  });
+}
+
+/**
+ * Persist the repo URL setting and apply it immediately.
+ *
+ * @returns {Promise<void>}
+ */
+async function saveSettingsDialog() {
+  const repo = settingsModal.repoInput.value.trim();
+  if (!repo) {
+    setResult('warning', i18n.t('result.settingsValidation.title'), [i18n.t('result.settingsValidation.repoRequired')]);
+    return;
+  }
+
+  return withBusyAction(async () => {
+    const { response, data } = await fetchJson(buildApiPath('/settings'), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ makro_updates_repo: repo }),
+    });
+
+    if (!response.ok) {
+      setResult('error', i18n.t('result.settingsSaveFailed.title'), [data.error || i18n.t('result.settingsSaveFailed.default')]);
+      return;
+    }
+
+    appState.makroUpdatesRepo = data.makro_updates_repo;
+    setSettingsVisible(false);
+    setResult('success', i18n.t('result.settingsSaved.title'), [i18n.t('result.settingsSaved.detail')]);
+    await refreshStatus();
+  });
+}
 
 /**
  * Detect whether an error indicates that the backend cannot be reached.
@@ -1393,10 +1528,27 @@ elements.backupSelect.addEventListener('change', () => {
   renderBackupMeta(elements.backupSelect.value);
 });
 elements.cleanupCache.addEventListener('click', () => runUiAction(cleanupCache, 'error', i18n.t('result.cacheCleanupFailed.title')));
+elements.openSettings.addEventListener('click', () => runUiAction(openSettingsDialog, 'error', i18n.t('result.settingsLoadFailed.title')));
 elements.refreshBackups.addEventListener('click', () => runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title')));
 elements.restoreBackup.addEventListener('click', () => runUiAction(restoreBackup, 'error', i18n.t('result.restoreFailed.title')));
 backendModal.retryButton.addEventListener('click', () => {
   void retryBackendConnection();
+});
+settingsModal.cancelButton.addEventListener('click', () => {
+  setSettingsVisible(false);
+});
+settingsModal.saveButton.addEventListener('click', () => {
+  void runUiAction(saveSettingsDialog, 'error', i18n.t('result.settingsSaveFailed.title'));
+});
+settingsModal.overlay.addEventListener('click', (event) => {
+  if (event.target === settingsModal.overlay) {
+    setSettingsVisible(false);
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    setSettingsVisible(false);
+  }
 });
 
 (async () => {
@@ -1415,6 +1567,7 @@ backendModal.retryButton.addEventListener('click', () => {
   updateSelectionCount();
 
   runUiAction(refreshRuntimeConfig, 'warning', i18n.t('result.usingBuiltinDefaults.title'));
+  runUiAction(refreshSettings, 'error', i18n.t('result.settingsLoadFailed.title'));
   runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title'));
   runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title'));
 })();

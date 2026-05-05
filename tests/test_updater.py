@@ -9,7 +9,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from freedi_updater.config import DEFAULT_MAKRO_UPDATES_REPO, RuntimePaths
+from freedi_updater.config import (
+    DEFAULT_MAKRO_UPDATES_REPO,
+    DEFAULT_UPDATE_DIALOG_MACRO,
+    RuntimePaths,
+    read_makro_updates_repo_from_updater_config,
+    write_makro_updates_repo_to_updater_config,
+)
 from freedi_updater.git_source import ManifestMacro, ModelManifest
 from freedi_updater.updater import UpdaterService
 
@@ -68,13 +74,62 @@ class UpdaterTests(unittest.TestCase):
             self.assertIn("app_version", status)
             self.assertEqual(status["app_version"], "v1.2.3 - 4")
 
-    def test_service_appends_default_makro_updates_repo_on_init(self):
+    def test_service_creates_dedicated_config_ini_on_init(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            self.assertTrue(config_path.exists())
+            self.assertEqual(service.status()["makro_updates_repo"], DEFAULT_MAKRO_UPDATES_REPO)
+            self.assertEqual(read_makro_updates_repo_from_updater_config(config_path), DEFAULT_MAKRO_UPDATES_REPO)
+
+    def test_service_uses_default_repo_when_freedi_section_missing(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
             cfg_dir = temp / "config"
             cfg_dir.mkdir(parents=True)
             freedi_cfg = cfg_dir / "freedi.cfg"
             freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            self.assertEqual(service.status()["makro_updates_repo"], DEFAULT_MAKRO_UPDATES_REPO)
+            self.assertNotIn("makro_updates_repo:", freedi_cfg.read_text(encoding="utf-8"))
+
+    def test_service_appends_update_dialog_macro_on_init_when_missing(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
 
             UpdaterService(
                 RuntimePaths(
@@ -86,25 +141,21 @@ class UpdaterTests(unittest.TestCase):
             )
 
             content = freedi_cfg.read_text(encoding="utf-8")
-            self.assertIn(
-                f"makro_updates_repo: {DEFAULT_MAKRO_UPDATES_REPO}\n",
-                content,
-            )
+            self.assertTrue(content.endswith(DEFAULT_UPDATE_DIALOG_MACRO))
 
     def test_scan_uses_configured_makro_updates_repo(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
             cfg_dir = temp / "config"
             cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
 
             freedi_cfg = cfg_dir / "freedi.cfg"
             macros_cfg = cfg_dir / "macros.cfg"
-            freedi_cfg.write_text(
-                "printer_model: q1_pro\n"
-                "makro_updates_repo: https://github.com/acme/repo\n",
-                encoding="utf-8",
-            )
+            freedi_cfg.write_text("printer_model: q1_pro\n", encoding="utf-8")
             macros_cfg.write_text("", encoding="utf-8")
+            write_makro_updates_repo_to_updater_config(config_path, "https://github.com/acme/repo")
 
             service = UpdaterService(
                 RuntimePaths(
@@ -112,6 +163,8 @@ class UpdaterTests(unittest.TestCase):
                     macros_cfg=macros_cfg,
                     backup_dir=temp / "backups",
                     temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
                 )
             )
 
@@ -120,6 +173,36 @@ class UpdaterTests(unittest.TestCase):
                 service.scan()
 
             fetch.assert_called_once_with("q1_pro", "https://github.com/acme/repo")
+
+    def test_set_makro_updates_repo_updates_runtime_and_config(self):
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            cfg_dir = temp / "config"
+            cfg_dir.mkdir(parents=True)
+            config_dir = temp / "app-config"
+            config_path = config_dir / "config.ini"
+            freedi_cfg = cfg_dir / "freedi.cfg"
+            freedi_cfg.write_text("[freedi]\nprinter_model: q1_pro\n", encoding="utf-8")
+
+            service = UpdaterService(
+                RuntimePaths(
+                    freedi_cfg=freedi_cfg,
+                    macros_cfg=cfg_dir / "macros.cfg",
+                    backup_dir=temp / "backups",
+                    temp_dir=temp / "tmp",
+                    config_dir=config_dir,
+                    macro_updater_config=config_path,
+                )
+            )
+
+            updated = service.set_makro_updates_repo("https://github.com/acme/updated")
+
+            self.assertEqual(updated, "https://github.com/acme/updated")
+            self.assertEqual(service.get_makro_updates_repo(), "https://github.com/acme/updated")
+            self.assertEqual(
+                read_makro_updates_repo_from_updater_config(config_path),
+                "https://github.com/acme/updated",
+            )
 
     def test_scan_returns_modified_and_new(self):
         with tempfile.TemporaryDirectory() as td:

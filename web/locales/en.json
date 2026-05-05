@@ -33,6 +33,7 @@
     "scan": "Scan For Updates",
     "apply": "Apply Selected Changes",
     "cleanCache": "Clean Temporary Cache",
+    "config": "Config",
     "note": "A backup is always created before any write to macros.cfg."
   },
   "summary": {
@@ -74,6 +75,13 @@
     "message": "Cannot reach the backend service. Check that the updater service and nginx proxy are running.",
     "note": "The interface is paused until a backend connection is available.",
     "retry": "Retry connection"
+  },
+  "settings": {
+    "title": "Updater Configuration",
+    "description": "Choose the repository URL used for macro updates.",
+    "repoLabel": "makro_updates_repo",
+    "cancel": "Cancel",
+    "save": "Save"
   },
   "bool": {
     "ready": "Ready",
@@ -203,6 +211,22 @@
     },
     "configError": {
       "default": "The backend could not provide app configuration."
+    },
+    "settingsLoadFailed": {
+      "title": "Could not load settings",
+      "default": "The backend did not return settings data."
+    },
+    "settingsValidation": {
+      "title": "Invalid setting",
+      "repoRequired": "The repository URL cannot be empty."
+    },
+    "settingsSaveFailed": {
+      "title": "Could not save settings",
+      "default": "The backend rejected the settings update."
+    },
+    "settingsSaved": {
+      "title": "Settings saved",
+      "detail": "The repository URL was updated and is active immediately."
     },
     "backendUnavailableFetch": {
       "message": "Cannot reach the backend service. Check that the updater service and nginx proxy are running."

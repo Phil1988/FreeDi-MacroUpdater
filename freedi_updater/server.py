@@ -39,6 +39,10 @@ class ConfigPayload(TypedDict):
     cleanup_defaults: CleanupDefaults
 
 
+class SettingsPayload(TypedDict):
+    makro_updates_repo: str
+
+
 class ApplyUpdate(TypedDict):
     name: str
     action: str
@@ -130,6 +134,13 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
     return scan_id, validated_updates
 
 
+def _validate_settings_payload(payload: dict[str, Any]) -> str:
+    repo = payload.get("makro_updates_repo", "")
+    if not isinstance(repo, str) or not repo.strip():
+        raise ValueError("makro_updates_repo must be a non-empty string")
+    return repo.strip()
+
+
 def _cleanup_defaults_payload() -> ConfigPayload:
     """Return server-owned defaults that the frontend can reuse safely."""
 
@@ -216,6 +227,21 @@ def _handle_backups(environ, start_response):
     return _json_response(start_response, "200 OK", {"backups": service.list_backups()})
 
 
+def _handle_get_settings(environ, start_response):
+    payload: SettingsPayload = {
+        "makro_updates_repo": service.get_makro_updates_repo(),
+    }
+    return _json_response(start_response, "200 OK", payload)
+
+
+def _handle_put_settings(environ, start_response):
+    payload = _read_json_body(environ)
+    repo = _validate_settings_payload(payload)
+    updated = service.set_makro_updates_repo(repo)
+    response_payload: SettingsPayload = {"makro_updates_repo": updated}
+    return _json_response(start_response, "200 OK", response_payload)
+
+
 def _handle_scan(environ, start_response):
     scan = service.scan()
     return _json_response(
@@ -289,6 +315,8 @@ def _handle_restore_backup(environ, start_response):
 ROUTES = (
     RouteMatch("GET", "/api/status", _handle_status),
     RouteMatch("GET", "/api/config", _handle_config),
+    RouteMatch("GET", "/api/settings", _handle_get_settings),
+    RouteMatch("PUT", "/api/settings", _handle_put_settings),
     RouteMatch("GET", "/api/backups", _handle_backups),
     RouteMatch("POST", "/api/scan", _handle_scan),
     RouteMatch("POST", "/api/apply", _handle_apply),
