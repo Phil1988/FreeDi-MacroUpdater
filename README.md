@@ -11,7 +11,9 @@ Lightweight macro updater for FreeDi printers, with a web UI that integrates int
 - Fetches matching macro updates from KlipperVault online updates
 - Compares local `macros.cfg` against remote macros
 - Lets you apply only selected macro updates
+- Shows current printer state via Moonraker (proxied by backend)
 - Creates backups before every apply and supports restore from UI
+- Triggers a best-effort Klipper restart after apply, then re-polls printer state and refreshes the UI
 - Provides cache cleanup from UI
 - Runs as a systemd service and mounts in nginx at `/freedi-macros/`
 
@@ -93,8 +95,12 @@ Server listens on `0.0.0.0:8000`.
 
 - `GET /api/status`
 - `GET /api/config`
+- `GET /api/settings`
+- `PUT /api/settings`
 - `POST /api/scan`
 - `POST /api/apply`
+- `GET /api/printer-status`
+- `POST /api/klipper-restart`
 - `POST /api/cache/cleanup`
 - `GET /api/backups`
 - `POST /api/backups/restore`
