@@ -365,6 +365,25 @@ PYEOF
 	log "Mainsail nav link written to: ${navi_json}"
 }
 
+add_moonraker_asvc_entry() {
+	local invoking_home asvc_file
+	invoking_home="$1"
+	asvc_file="${invoking_home}/printer_data/moonraker.asvc"
+
+	if [ ! -f "${asvc_file}" ]; then
+		log "moonraker.asvc not found at ${asvc_file}; skipping."
+		return
+	fi
+
+	if grep -qxF "${APP_NAME}" "${asvc_file}"; then
+		log "${APP_NAME} already present in ${asvc_file}; skipping."
+		return
+	fi
+
+	echo "${APP_NAME}" >> "${asvc_file}"
+	log "Added ${APP_NAME} to ${asvc_file}"
+}
+
 print_success() {
 	local ip repo_root
 	repo_root="$1"
@@ -404,6 +423,7 @@ main() {
 	write_service_file "${repo_root}"
 	patch_nginx_config "${nginx_conf}"
 	write_moonraker_update_manager_entry "${repo_root}" "${moonraker_conf}"
+	add_moonraker_asvc_entry "${invoking_home}"
 	enable_and_start_services
 	wait_for_api
 	reload_moonraker_service

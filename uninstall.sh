@@ -298,6 +298,28 @@ EOF
 	fi
 }
 
+remove_moonraker_asvc_entry() {
+	local invoking_home asvc_file tmp_file
+	invoking_home="$1"
+	asvc_file="${invoking_home}/printer_data/moonraker.asvc"
+
+	if [ ! -f "${asvc_file}" ]; then
+		log "moonraker.asvc not found at ${asvc_file}; skipping."
+		return
+	fi
+
+	if ! grep -qxF "${APP_NAME}" "${asvc_file}"; then
+		log "${APP_NAME} not found in ${asvc_file}; skipping."
+		return
+	fi
+
+	tmp_file="$(mktemp)"
+	grep -vxF "${APP_NAME}" "${asvc_file}" > "${tmp_file}" || true
+	cat "${tmp_file}" > "${asvc_file}"
+	rm -f "${tmp_file}"
+	log "Removed ${APP_NAME} from ${asvc_file}"
+}
+
 print_success() {
 	log "Uninstall completed."
 	log "Removed: systemd service, Moonraker update manager entry, /freedi-macros nginx routes, Mainsail nav link, and app cache dir."
@@ -321,6 +343,7 @@ main() {
 
 	remove_service
 	remove_moonraker_update_manager_entry "${moonraker_conf}"
+	remove_moonraker_asvc_entry "${invoking_home}"
 	remove_nginx_routes
 	reload_moonraker_service
 	remove_nav_link "${invoking_user}" "${invoking_home}"
