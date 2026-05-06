@@ -25,7 +25,21 @@
     "tempCache": "Caché temporal",
     "backupDir": "Directorio de copias de seguridad",
     "appVersion": "Versión de la aplicación",
-    "appVersionNote": "Etiqueta Git y número de commits desde la última etiqueta."
+    "appVersionNote": "Etiqueta Git y número de commits desde la última etiqueta.",
+    "printerState": "Estado de la impresora",
+    "printerStateNote": "Estado en vivo informado por Moonraker.",
+    "printerStateUnreachable": "Inalcanzable",
+    "stateReady": "Listo",
+    "stateStartup": "Iniciando",
+    "stateShutdown": "Apagado",
+    "stateError": "Error",
+    "stateUnknown": "Desconocido",
+    "configFiles": "Archivos de config",
+    "configFilesNote": "freedi.cfg y macros.cfg deben estar presentes.",
+    "configBothReady": "OK",
+    "configFreediMissing": "freedi.cfg faltante",
+    "configMacrosMissing": "macros.cfg faltante",
+    "configBothMissing": "Ambos faltantes"
   },
   "actions": {
     "kicker": "Acciones",
@@ -75,6 +89,10 @@
     "message": "No se puede conectar con el servicio backend. Comprueba que el servicio de actualización y el proxy nginx estén en ejecución.",
     "note": "La interfaz está en pausa hasta que haya conexión con el backend.",
     "retry": "Reintentar conexión"
+  },
+  "restartModal": {
+    "title": "Restart Klipper Manually",
+    "dismiss": "OK"
   },
   "settings": {
     "title": "Configuración del Updater",
@@ -162,6 +180,18 @@
       "title": "Cambios seleccionados aplicados",
       "macros": "{count} cambios de macros se escribieron en macros.cfg.",
       "backup": "Copia de seguridad creada en {path}."
+    },
+    "applyRestarted": {
+      "title": "Macros updated and Klipper is restarting",
+      "detail": "A restart command was sent to Klipper. It should be ready again shortly."
+    },
+    "applyRestartManual": {
+      "title": "Macros updated, but Klipper restart is not safe right now",
+      "detail": "Your changes were saved. Please restart Klipper manually when the printer is no longer printing or paused."
+    },
+    "applyRestartUnreachable": {
+      "title": "Macros updated, but automatic restart was unavailable",
+      "detail": "Your changes were saved. Moonraker could not be reached, so please restart Klipper manually when it is safe."
     },
     "cacheCleanupFailed": {
       "title": "Error al limpiar la caché",

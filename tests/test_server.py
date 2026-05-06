@@ -4,7 +4,8 @@
 import io
 import json
 import unittest
-from unittest.mock import patch
+import urllib.error
+from unittest.mock import MagicMock, patch
 
 from freedi_updater.server import app
 
@@ -354,6 +355,160 @@ class ServerTests(unittest.TestCase):
 
         self.assertEqual(status["code"], "400 Bad Request")
         self.assertIn("action", decoded["error"])
+
+    # ------------------------------------------------------------------
+    # /api/printer-status
+    # ------------------------------------------------------------------
+
+    def _moonraker_printer_info_response(self, state="ready", state_message=""):
+        """Return a mock urllib response for /printer/info."""
+        payload = json.dumps(
+            {"result": {"state": state, "state_message": state_message}}
+        ).encode("utf-8")
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = payload
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        return mock_resp
+
+    def _make_get_environ(self, path):
+        return {
+            "REQUEST_METHOD": "GET",
+            "PATH_INFO": path,
+            "wsgi.input": io.BytesIO(b""),
+            "CONTENT_LENGTH": "0",
+        }
+
+    def _make_post_environ(self, path, payload=b""):
+        return {
+            "REQUEST_METHOD": "POST",
+            "PATH_INFO": path,
+            "wsgi.input": io.BytesIO(payload),
+            "CONTENT_LENGTH": str(len(payload)),
+        }
+
+    def _call_app(self, environ):
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+
+        body = b"".join(app(environ, start_response))
+        return status["code"], json.loads(body.decode("utf-8"))
+
+    def test_printer_status_returns_state_from_moonraker(self):
+        mock_resp = self._moonraker_printer_info_response("ready", "Printer is ready")
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            code, data = self._call_app(self._make_get_environ("/api/printer-status"))
+        self.assertEqual(code, "200 OK")
+        self.assertEqual(data["state"], "ready")
+        self.assertEqual(data["state_message"], "Printer is ready")
+
+    def test_printer_status_when_moonraker_unreachable(self):
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.URLError("connection refused"),
+        ):
+            code, data = self._call_app(self._make_get_environ("/api/printer-status"))
+        self.assertEqual(code, "200 OK")
+        self.assertEqual(data["state"], "unknown")
+        self.assertIn("error", data)
+
+    def test_printer_status_when_moonraker_returns_malformed_json(self):
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b"not json{"
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            code, data = self._call_app(self._make_get_environ("/api/printer-status"))
+        self.assertEqual(code, "200 OK")
+        self.assertEqual(data["state"], "unknown")
+        self.assertIn("error", data)
+
+    # ------------------------------------------------------------------
+    # /api/klipper-restart
+    # ------------------------------------------------------------------
+
+    def _print_stats_response(self, state):
+        """Return a mock urllib response for /printer/objects/query?print_stats."""
+        payload = json.dumps(
+            {"result": {"status": {"print_stats": {"state": state}}}}
+        ).encode("utf-8")
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = payload
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        return mock_resp
+
+    def _restart_ok_response(self):
+        mock_resp = MagicMock()
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        return mock_resp
+
+    def test_klipper_restart_issues_restart_when_standby(self):
+        responses = [self._print_stats_response("standby"), self._restart_ok_response()]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertTrue(data["restarted"])
+        self.assertEqual(data["print_state"], "standby")
+
+    def test_klipper_restart_issues_restart_when_complete(self):
+        responses = [self._print_stats_response("complete"), self._restart_ok_response()]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertTrue(data["restarted"])
+
+    def test_klipper_restart_issues_restart_when_cancelled(self):
+        responses = [self._print_stats_response("cancelled"), self._restart_ok_response()]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertTrue(data["restarted"])
+        self.assertEqual(data["print_state"], "cancelled")
+
+    def test_klipper_restart_issues_restart_when_canceled(self):
+        """Both US and UK spelling of cancelled must be treated as safe."""
+        responses = [self._print_stats_response("canceled"), self._restart_ok_response()]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertTrue(data["restarted"])
+
+    def test_klipper_restart_blocked_during_printing(self):
+        responses = [self._print_stats_response("printing")]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertFalse(data["restarted"])
+        self.assertEqual(data["reason"], "unsafe_state")
+        self.assertEqual(data["print_state"], "printing")
+
+    def test_klipper_restart_when_moonraker_unreachable(self):
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.URLError("connection refused"),
+        ):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertFalse(data["restarted"])
+        self.assertEqual(data["reason"], "moonraker_unreachable")
+        self.assertIn("error", data)
+
+    def test_klipper_restart_when_restart_call_fails(self):
+        """State check succeeds (standby) but the restart POST itself fails."""
+        query_resp = self._print_stats_response("standby")
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=[query_resp, urllib.error.URLError("refused")],
+        ):
+            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+        self.assertEqual(code, "200 OK")
+        self.assertFalse(data["restarted"])
+        self.assertEqual(data["reason"], "moonraker_unreachable")
+        self.assertIn("error", data)
 
     def test_unhandled_errors_return_generic_server_message(self):
         environ = {

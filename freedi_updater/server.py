@@ -13,6 +13,8 @@ import json
 import logging
 import mimetypes
 import threading
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, TypedDict
@@ -73,6 +75,8 @@ DEFAULT_CLEANUP_DEFAULTS: CleanupDefaults = {
     "scan_max_entries": 20,
     "scan_ttl_minutes": 30,
 }
+
+MOONRAKER_BASE_URL = "http://localhost:7125"
 
 def _read_json_body(environ) -> dict:
     """Read a bounded JSON object request body from the WSGI environment."""
@@ -227,6 +231,110 @@ def _handle_status(environ, start_response):
     return _json_response(start_response, "200 OK", service.status())
 
 
+def _handle_printer_status(environ, start_response):
+    """Proxy Moonraker /printer/info and return the printer state."""
+    moonraker_url = "http://localhost:7125/printer/info"
+    try:
+        with urllib.request.urlopen(moonraker_url, timeout=3) as resp:  # noqa: S310
+            body = resp.read(65536)
+            payload = json.loads(body)
+        result = payload.get("result", {})
+        return _json_response(
+            start_response,
+            "200 OK",
+            {
+                "state": str(result.get("state", "unknown")),
+                "state_message": str(result.get("state_message", "")),
+            },
+        )
+    except Exception as exc:
+        return _json_response(
+            start_response,
+            "200 OK",
+            {"state": "unknown", "error": str(exc)},
+        )
+
+
+def _get_print_state() -> tuple[str, str | None]:
+    """Read Moonraker print state from print_stats.
+
+    Returns a normalized lower-case state and optional error message.
+    """
+
+    moonraker_url = f"{MOONRAKER_BASE_URL}/printer/objects/query?print_stats"
+    try:
+        with urllib.request.urlopen(moonraker_url, timeout=3) as resp:  # noqa: S310
+            body = resp.read(65536)
+            payload = json.loads(body)
+
+        result = payload.get("result", {})
+        status = result.get("status", {})
+        print_stats = status.get("print_stats", {})
+        state = print_stats.get("state", "unknown")
+        if not isinstance(state, str) or not state.strip():
+            return "unknown", "Moonraker response did not include a valid print state"
+        return state.strip().lower(), None
+    except Exception as exc:
+        return "unknown", str(exc)
+
+
+def _handle_klipper_restart(environ, start_response):
+    """Restart Klipper only when Moonraker reports a safe print state."""
+
+    print_state, state_error = _get_print_state()
+    safe_states = {"standby", "complete", "cancelled", "canceled"}
+
+    if print_state in safe_states:
+        restart_url = f"{MOONRAKER_BASE_URL}/printer/restart"
+        try:
+            request = urllib.request.Request(
+                restart_url,
+                data=b"{}",
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=3):  # noqa: S310
+                pass
+            return _json_response(
+                start_response,
+                "200 OK",
+                {"restarted": True, "print_state": print_state},
+            )
+        except Exception as exc:
+            return _json_response(
+                start_response,
+                "200 OK",
+                {
+                    "restarted": False,
+                    "print_state": print_state,
+                    "reason": "moonraker_unreachable",
+                    "error": str(exc),
+                },
+            )
+
+    if state_error:
+        return _json_response(
+            start_response,
+            "200 OK",
+            {
+                "restarted": False,
+                "print_state": print_state,
+                "reason": "moonraker_unreachable",
+                "error": state_error,
+            },
+        )
+
+    return _json_response(
+        start_response,
+        "200 OK",
+        {
+            "restarted": False,
+            "print_state": print_state,
+            "reason": "unsafe_state",
+        },
+    )
+
+
 def _handle_config(environ, start_response):
     return _json_response(start_response, "200 OK", _cleanup_defaults_payload())
 
@@ -333,6 +441,7 @@ def _handle_navi_title(environ, start_response):
 
 ROUTES = (
     RouteMatch("GET", "/api/status", _handle_status),
+    RouteMatch("GET", "/api/printer-status", _handle_printer_status),
     RouteMatch("GET", "/api/config", _handle_config),
     RouteMatch("GET", "/api/settings", _handle_get_settings),
     RouteMatch("PUT", "/api/settings", _handle_put_settings),
@@ -340,6 +449,7 @@ ROUTES = (
     RouteMatch("GET", "/api/navi-title", _handle_navi_title),
     RouteMatch("POST", "/api/scan", _handle_scan),
     RouteMatch("POST", "/api/apply", _handle_apply),
+    RouteMatch("POST", "/api/klipper-restart", _handle_klipper_restart),
     RouteMatch("POST", "/api/cache/cleanup", _handle_cleanup_cache),
     RouteMatch("POST", "/api/backups/restore", _handle_restore_backup),
 )

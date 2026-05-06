@@ -10,6 +10,7 @@
 const CONFIG = {
   KNOWN_BASE_PATH: '/freedi-macros',
   PAGE_RELOAD_DELAY_MS: 350,
+  PRINTER_STATE_REPOLL_DELAY_MS: 5000,
   CLEANUP_DEFAULTS: {
     ttl_days: 14,
     max_bytes: 50 * 1024 * 1024,
@@ -98,6 +99,8 @@ const appState = {
   makroUpdatesRepo: '',
   backupDir: '',
   hasAutoScannedOnLoad: false,
+  pendingReloadAfterRestartWarning: false,
+  printerRepollTimeoutId: null,
 };
 
 /**
@@ -389,6 +392,135 @@ function createSettingsModal() {
 const settingsModal = createSettingsModal();
 
 /**
+ * Create and attach a non-interactive modal shown while macros are being saved.
+ *
+ * @returns {{overlay: HTMLElement}}
+ */
+function createSavingMacrosModal() {
+  const overlay = createElement('div', 'backend-modal-overlay backend-modal-hidden');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'saving-macros-modal-title');
+
+  const modal = createElement('div', 'backend-modal');
+  const title = createElement('h2', 'backend-modal-title', 'Saving macros...');
+  title.id = 'saving-macros-modal-title';
+  const message = createElement('p', 'backend-modal-message', 'Applying selected changes to macros.cfg');
+
+  modal.appendChild(title);
+  modal.appendChild(message);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  return { overlay };
+}
+
+const savingMacrosModal = createSavingMacrosModal();
+
+/**
+ * Show or hide the saving-macros modal.
+ *
+ * @param {boolean} visible
+ */
+function setSavingMacrosVisible(visible) {
+  if (visible) {
+    savingMacrosModal.overlay.classList.remove('backend-modal-hidden');
+    return;
+  }
+  savingMacrosModal.overlay.classList.add('backend-modal-hidden');
+}
+
+/**
+ * Create and attach a warning modal shown when restart cannot be triggered safely.
+ *
+ * @returns {{overlay: HTMLElement, message: HTMLElement, dismissButton: HTMLButtonElement}}
+ */
+function createRestartWarningModal() {
+  const overlay = createElement('div', 'backend-modal-overlay backend-modal-hidden');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'restart-warning-modal-title');
+
+  const modal = createElement('div', 'backend-modal');
+  const title = createElement('h2', 'backend-modal-title');
+  title.id = 'restart-warning-modal-title';
+  title.setAttribute('data-i18n', 'restartModal.title');
+  const message = createElement('p', 'backend-modal-message');
+  const dismissButton = createElement('button', 'button button-primary');
+  dismissButton.type = 'button';
+  dismissButton.setAttribute('data-i18n', 'restartModal.dismiss');
+
+  modal.appendChild(title);
+  modal.appendChild(message);
+  modal.appendChild(dismissButton);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  return { overlay, message, dismissButton };
+}
+
+const restartWarningModal = createRestartWarningModal();
+
+/**
+ * Show or hide the restart warning modal.
+ *
+ * @param {boolean} visible
+ * @param {string | undefined} message
+ */
+function setRestartWarningVisible(visible, message) {
+  if (visible) {
+    restartWarningModal.message.textContent = message || i18n.t('result.applyRestartManual.detail');
+    restartWarningModal.overlay.classList.remove('backend-modal-hidden');
+    restartWarningModal.dismissButton.focus();
+    return;
+  }
+
+  restartWarningModal.overlay.classList.add('backend-modal-hidden');
+}
+
+/**
+ * Reload page after apply to keep behavior consistent and clear stale scan data.
+ */
+function schedulePageReload() {
+  window.setTimeout(() => {
+    window.location.reload();
+  }, CONFIG.PAGE_RELOAD_DELAY_MS);
+}
+
+/**
+ * Re-poll printer status after a short delay, then refresh the full UI.
+ */
+function schedulePrinterStateRepollAndRefreshGui() {
+  if (appState.printerRepollTimeoutId !== null) {
+    window.clearTimeout(appState.printerRepollTimeoutId);
+  }
+
+  appState.printerRepollTimeoutId = window.setTimeout(() => {
+    appState.printerRepollTimeoutId = null;
+    void (async () => {
+      try {
+        await loadPrinterStatus();
+      } finally {
+        window.location.reload();
+      }
+    })();
+  }, CONFIG.PRINTER_STATE_REPOLL_DELAY_MS);
+}
+
+/**
+ * Trigger Klipper restart after apply in a best-effort way.
+ *
+ * @returns {Promise<void>}
+ */
+async function triggerKlipperRestartBestEffort() {
+  try {
+    await fetchJson(buildApiPath('/klipper-restart'), { method: 'POST' });
+  } catch {
+    // Ignore restart errors here; the UI still follows the delayed repoll+refresh path.
+  }
+}
+
+/**
  * Show or hide the settings dialog.
  *
  * @param {boolean} visible
@@ -507,16 +639,6 @@ function setBackendBlocked(blocked, message) {
 
   backendModal.message.textContent = message || i18n.t('modal.message');
   backendModal.overlay.classList.remove('backend-modal-hidden');
-}
-
-/**
- * Format a boolean-like value for status tiles.
- *
- * @param {unknown} value
- * @returns {string}
- */
-function formatBool(value) {
-  return value ? i18n.t('bool.ready') : i18n.t('bool.missing');
 }
 
 /**
@@ -653,6 +775,20 @@ function normalizeStatusData(payload) {
     printer_model_error: typeof data.printer_model_error === 'string'
       ? data.printer_model_error
       : DEFAULT_STATUS.printer_model_error,
+  };
+}
+
+/**
+ * Normalize printer status payload from the backend proxy.
+ *
+ * @param {unknown} payload
+ * @returns {{state: string, error: string | null}}
+ */
+function normalizePrinterStatus(payload) {
+  const data = payload && typeof payload === 'object' ? payload : {};
+  return {
+    state: typeof data.state === 'string' ? data.state : 'unknown',
+    error: typeof data.error === 'string' ? data.error : null,
   };
 }
 
@@ -804,20 +940,20 @@ function renderStatus(data) {
   const printerDescription = data.printer_model_error || i18n.t('status.printerModelNote');
 
   elements.status.appendChild(createStatusTile(i18n.t('status.printerModel'), printerModel, printerState, printerDescription));
+  const configBothExist = data.freedi_cfg_exists && data.macros_cfg_exists;
+  const configValue = configBothExist
+    ? i18n.t('status.configBothReady')
+    : (!data.freedi_cfg_exists && data.macros_cfg_exists)
+      ? i18n.t('status.configFreediMissing')
+      : (data.freedi_cfg_exists && !data.macros_cfg_exists)
+        ? i18n.t('status.configMacrosMissing')
+        : i18n.t('status.configBothMissing');
   elements.status.appendChild(
     createStatusTile(
-      i18n.t('status.freediConfig'),
-      formatBool(Boolean(data.freedi_cfg_exists)),
-      data.freedi_cfg_exists ? 'is-good' : 'is-bad',
-      i18n.t('status.freediConfigNote')
-    )
-  );
-  elements.status.appendChild(
-    createStatusTile(
-      i18n.t('status.macrosCfg'),
-      formatBool(Boolean(data.macros_cfg_exists)),
-      data.macros_cfg_exists ? 'is-good' : 'is-bad',
-      i18n.t('status.macrosCfgNote')
+      i18n.t('status.configFiles'),
+      configValue,
+      configBothExist ? 'is-good' : 'is-bad',
+      i18n.t('status.configFilesNote')
     )
   );
   const versionValue = data.app_version || i18n.t('fmt.unknown');
@@ -829,6 +965,54 @@ function renderStatus(data) {
   meta.appendChild(createMetaRow(i18n.t('status.tempCache'), data.temp_dir || i18n.t('fmt.unknown')));
   meta.appendChild(createMetaRow(i18n.t('status.backupDir'), data.backup_dir || i18n.t('fmt.unknown')));
   elements.status.appendChild(meta);
+}
+
+/**
+ * Insert a printer-state tile into the status grid, before the meta row.
+ *
+ * @param {{state: string, error: string | null}} data
+ */
+function renderPrinterStatusTile(data) {
+  const stateLabels = {
+    ready: i18n.t('status.stateReady'),
+    startup: i18n.t('status.stateStartup'),
+    shutdown: i18n.t('status.stateShutdown'),
+    error: i18n.t('status.stateError'),
+  };
+  const valueText = data.error
+    ? i18n.t('status.printerStateUnreachable')
+    : (stateLabels[data.state] || i18n.t('status.stateUnknown'));
+  const cssClass = data.state === 'ready'
+    ? 'is-good'
+    : (data.state === 'startup' || data.state === 'shutdown')
+      ? 'is-warning'
+      : 'is-bad';
+  const note = data.error || i18n.t('status.printerStateNote');
+  const tile = createStatusTile(i18n.t('status.printerState'), valueText, cssClass, note);
+  const metaRow = elements.status.querySelector('.status-meta-list');
+  if (metaRow) {
+    elements.status.insertBefore(tile, metaRow);
+  } else {
+    elements.status.appendChild(tile);
+  }
+}
+
+/**
+ * Fetch Moonraker printer state from the backend proxy and render it.
+ *
+ * @returns {Promise<void>}
+ */
+async function loadPrinterStatus() {
+  try {
+    const { response, data } = await fetchJson(buildApiPath('/printer-status'));
+    if (response.ok) {
+      renderPrinterStatusTile(normalizePrinterStatus(data));
+    } else {
+      renderPrinterStatusTile({ state: 'unknown', error: i18n.t('status.printerStateUnreachable') });
+    }
+  } catch {
+    renderPrinterStatusTile({ state: 'unknown', error: i18n.t('status.printerStateUnreachable') });
+  }
 }
 
 /**
@@ -1372,6 +1556,7 @@ async function refreshStatus() {
       return;
     }
     renderStatus(normalizeStatusData(data));
+    await loadPrinterStatus();
   });
 }
 
@@ -1469,33 +1654,40 @@ async function apply() {
       return;
     }
 
-    const { response, data } = await fetchJson(buildApiPath('/apply'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scan_id: appState.currentScanId, updates }),
-    });
+    setSavingMacrosVisible(true);
+    try {
+      const { response, data } = await fetchJson(buildApiPath('/apply'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scan_id: appState.currentScanId, updates }),
+      });
 
-    if (!response.ok) {
-      setResult('error', i18n.t('result.applyFailed.title'), [data.error || i18n.t('result.applyFailed.default')]);
-      return;
-    }
+      if (!response.ok) {
+        setResult('error', i18n.t('result.applyFailed.title'), [data.error || i18n.t('result.applyFailed.default')]);
+        return;
+      }
 
-    const details = [i18n.t('result.applySuccess.macros', { count: data.applied || 0 })];
-    if (data.backup) {
-      details.push(i18n.t('result.applySuccess.backup', { path: data.backup }));
-    }
-    setResult('success', i18n.t('result.applySuccess.title'), details);
-    // Reload the page so stale scan content disappears immediately.
-    if ((data.applied || 0) > 0) {
-      window.setTimeout(() => {
-        window.location.reload();
-      }, CONFIG.PAGE_RELOAD_DELAY_MS);
-      return;
-    }
+      const details = [i18n.t('result.applySuccess.macros', { count: data.applied || 0 })];
+      if (data.backup) {
+        details.push(i18n.t('result.applySuccess.backup', { path: data.backup }));
+      }
 
-    invalidateScan();
-    await refreshBackups();
-    await refreshStatus();
+      const appliedCount = data.applied || 0;
+      if (!appliedCount) {
+        setResult('success', i18n.t('result.applySuccess.title'), details);
+        invalidateScan();
+        await refreshBackups();
+        await refreshStatus();
+        return;
+      }
+
+      await triggerKlipperRestartBestEffort();
+      setResult('success', i18n.t('result.applySuccess.title'), details);
+      invalidateScan();
+      schedulePrinterStateRepollAndRefreshGui();
+    } finally {
+      setSavingMacrosVisible(false);
+    }
   });
 }
 
@@ -1591,8 +1783,33 @@ settingsModal.overlay.addEventListener('click', (event) => {
     setSettingsVisible(false);
   }
 });
+restartWarningModal.dismissButton.addEventListener('click', () => {
+  setRestartWarningVisible(false);
+  if (appState.pendingReloadAfterRestartWarning) {
+    appState.pendingReloadAfterRestartWarning = false;
+    schedulePageReload();
+  }
+});
+restartWarningModal.overlay.addEventListener('click', (event) => {
+  if (event.target !== restartWarningModal.overlay) {
+    return;
+  }
+  setRestartWarningVisible(false);
+  if (appState.pendingReloadAfterRestartWarning) {
+    appState.pendingReloadAfterRestartWarning = false;
+    schedulePageReload();
+  }
+});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (!restartWarningModal.overlay.classList.contains('backend-modal-hidden')) {
+      setRestartWarningVisible(false);
+      if (appState.pendingReloadAfterRestartWarning) {
+        appState.pendingReloadAfterRestartWarning = false;
+        schedulePageReload();
+      }
+      return;
+    }
     setSettingsVisible(false);
   }
 });
