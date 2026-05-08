@@ -1,8 +1,8 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
-import os
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -556,7 +556,16 @@ class UpdaterTests(unittest.TestCase):
 
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text(
-                '{"macros": {"PRINT_START": {"installed_version": "2026-05-03", "skipped_version": ""}}}',
+                json.dumps(
+                    {
+                        "macros": {
+                            "PRINT_START": {
+                                "installed_version": "2026-05-03",
+                                "skipped_version": "",
+                            }
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -615,7 +624,16 @@ class UpdaterTests(unittest.TestCase):
 
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text(
-                '{"macros": {"PRINT_START": {"installed_version": "2026-05-01", "skipped_version": "2026-05-08"}}}',
+                json.dumps(
+                    {
+                        "macros": {
+                            "PRINT_START": {
+                                "installed_version": "2026-05-01",
+                                "skipped_version": "2026-05-08",
+                            }
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -876,7 +894,17 @@ class UpdaterTests(unittest.TestCase):
 
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text(
-                '{"macros": {"BEEP": {"installed_version": "2026-05-08", "skipped_version": "", "installed_checksum_sha256": "abc"}}}',
+                json.dumps(
+                    {
+                        "macros": {
+                            "BEEP": {
+                                "installed_version": "2026-05-08",
+                                "skipped_version": "",
+                                "installed_checksum_sha256": "abc",
+                            }
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -939,6 +967,7 @@ class UpdaterTests(unittest.TestCase):
                 "sections": {
                     "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
                 },
+                "versions": {"PRINT_START": "2026-05-10"},
             }
 
             result = service.apply(scan_id, [{"name": "PRINT_START", "action": "update"}])
@@ -982,6 +1011,7 @@ class UpdaterTests(unittest.TestCase):
                 "sections": {
                     "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
                 },
+                "versions": {"PRINT_START": "2026-05-10"},
             }
 
             result = service.apply(scan_id, [{"name": "PRINT_START", "action": "update"}])
@@ -1026,6 +1056,7 @@ class UpdaterTests(unittest.TestCase):
                     "PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 Updated\n",
                     "BEEP": "[gcode_macro BEEP]\ngcode:\n  M300\n",
                 },
+                "versions": {"PRINT_START": "2026-05-10", "BEEP": "2026-05-10"},
             }
 
             result = service.apply(
@@ -1280,8 +1311,8 @@ class UpdaterTests(unittest.TestCase):
 
             now = time.time()
             service._scan_cache = {
-                "old": {"created_at": now - 7200, "sections": {}},
-                "new": {"created_at": now, "sections": {}},
+                "old": {"created_at": now - 7200, "sections": {}, "versions": {}},
+                "new": {"created_at": now, "sections": {}, "versions": {}},
             }
 
             result = service.cleanup_scan_cache(max_entries=10, ttl_minutes=30)

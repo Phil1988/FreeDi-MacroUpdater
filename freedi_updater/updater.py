@@ -35,7 +35,6 @@ from .config import (
     ensure_update_dialog_macro,
     read_printer_model,
     read_updater_config_values,
-    resolve_config_dir,
     resolve_macro_updater_config_path,
     write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
@@ -820,7 +819,9 @@ class UpdaterService:
         for manifest_macro in iter_manifest_macros(manifest):
             name = manifest_macro.macro_name
             local_entry = local_macros.get(name)
-            installed_version, skipped_version, installed_checksum_sha256 = self._get_state_versions(macro_state, name)
+            installed_version, skipped_version, installed_checksum_sha256 = (
+                self._get_state_versions(macro_state, name)
+            )
             target_version = manifest_macro.version
 
             local_checksum_sha256 = ""
@@ -990,19 +991,19 @@ class UpdaterService:
             state = self._load_macro_state()
             version_cache = self._scan_cache[scan_id].get("versions", {})
             for item in updates:
-                name = item.get("name")
+                item_name = item.get("name")
                 action = item.get("action")
-                if not isinstance(name, str) or not name:
+                if not isinstance(item_name, str) or not item_name:
                     continue
                 if action not in {"update", "add", "skip"}:
                     continue
 
-                target_version = version_cache.get(name, "")
+                target_version = version_cache.get(item_name, "")
                 if not target_version:
                     continue
 
                 current = state.get(
-                    name,
+                    item_name,
                     {
                         "installed_version": "",
                         "skipped_version": "",
@@ -1014,14 +1015,16 @@ class UpdaterService:
                 installed_checksum = str(current.get("installed_checksum_sha256", "") or "")
 
                 if action in {"update", "add"}:
-                    state[name] = {
+                    state[item_name] = {
                         "installed_version": target_version,
-                        "skipped_version": "" if skipped_version == target_version else skipped_version,
+                        "skipped_version": (
+                            "" if skipped_version == target_version else skipped_version
+                        ),
                         "installed_checksum_sha256": installed_checksum,
                     }
                 else:
                     if installed_version != target_version:
-                        state[name] = {
+                        state[item_name] = {
                             "installed_version": installed_version,
                             "skipped_version": target_version,
                             "installed_checksum_sha256": installed_checksum,
@@ -1052,7 +1055,9 @@ class UpdaterService:
                     skipped_version = str(current.get("skipped_version", "") or "")
                     state[name] = {
                         "installed_version": target_version,
-                        "skipped_version": "" if skipped_version == target_version else skipped_version,
+                        "skipped_version": (
+                            "" if skipped_version == target_version else skipped_version
+                        ),
                         "installed_checksum_sha256": checksum,
                     }
 

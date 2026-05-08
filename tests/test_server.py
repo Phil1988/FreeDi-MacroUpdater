@@ -388,18 +388,6 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(decoded["skipped"], 1)
 
     def test_reset_state_full_scan_endpoint(self):
-        environ = {
-            "REQUEST_METHOD": "POST",
-            "PATH_INFO": "/api/scan/reset-state",
-            "wsgi.input": io.BytesIO(b"{}"),
-            "CONTENT_LENGTH": "2",
-        }
-        status = {}
-
-        def start_response(code, headers):
-            status["code"] = code
-            status["headers"] = headers
-
         with patch(
             "freedi_updater.server.service.reset_state_and_scan",
             return_value=ScanResult(
@@ -410,11 +398,10 @@ class ServerTests(unittest.TestCase):
                 warnings=[],
             ),
         ) as reset_scan:
-            body = b"".join(app(environ, start_response))
+            code, decoded = self._call_app(self._make_post_environ("/api/scan/reset-state", b"{}"))
 
-        self.assertEqual(status["code"], "200 OK")
+        self.assertEqual(code, "200 OK")
         reset_scan.assert_called_once_with()
-        decoded = json.loads(body.decode("utf-8"))
         self.assertEqual(decoded["scan_id"], "scan-1")
         self.assertTrue(decoded["state_reset"])
 
@@ -508,36 +495,16 @@ class ServerTests(unittest.TestCase):
         mock_resp.__exit__ = MagicMock(return_value=False)
         return mock_resp
 
-    def test_klipper_restart_issues_restart_when_standby(self):
-        responses = [self._print_stats_response("standby"), self._restart_ok_response()]
-        with patch("urllib.request.urlopen", side_effect=responses):
-            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
-        self.assertEqual(code, "200 OK")
-        self.assertTrue(data["restarted"])
-        self.assertEqual(data["print_state"], "standby")
-
-    def test_klipper_restart_issues_restart_when_complete(self):
-        responses = [self._print_stats_response("complete"), self._restart_ok_response()]
-        with patch("urllib.request.urlopen", side_effect=responses):
-            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
-        self.assertEqual(code, "200 OK")
-        self.assertTrue(data["restarted"])
-
-    def test_klipper_restart_issues_restart_when_cancelled(self):
-        responses = [self._print_stats_response("cancelled"), self._restart_ok_response()]
-        with patch("urllib.request.urlopen", side_effect=responses):
-            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
-        self.assertEqual(code, "200 OK")
-        self.assertTrue(data["restarted"])
-        self.assertEqual(data["print_state"], "cancelled")
-
-    def test_klipper_restart_issues_restart_when_canceled(self):
-        """Both US and UK spelling of cancelled must be treated as safe."""
-        responses = [self._print_stats_response("canceled"), self._restart_ok_response()]
-        with patch("urllib.request.urlopen", side_effect=responses):
-            code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
-        self.assertEqual(code, "200 OK")
-        self.assertTrue(data["restarted"])
+    def test_klipper_restart_issues_restart_for_safe_states(self):
+        """Safe print states should all allow a restart request."""
+        for state in ("standby", "complete", "cancelled", "canceled"):
+            with self.subTest(print_state=state):
+                responses = [self._print_stats_response(state), self._restart_ok_response()]
+                with patch("urllib.request.urlopen", side_effect=responses):
+                    code, data = self._call_app(self._make_post_environ("/api/klipper-restart"))
+                self.assertEqual(code, "200 OK")
+                self.assertTrue(data["restarted"])
+                self.assertEqual(data["print_state"], state)
 
     def test_klipper_restart_blocked_during_printing(self):
         responses = [self._print_stats_response("printing")]

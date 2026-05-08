@@ -8,9 +8,11 @@ Lightweight macro updater for FreeDi printers, with a web UI that integrates int
 ## Features
 
 - Detects `printer_model` from `~/printer_data/config/freedi.cfg`
-- Fetches matching macro updates from KlipperVault online updates
+- Fetches matching model-specific macro updates from the configured GitHub repository (default: `Shadowrom2020/FreeDi-Macro-Updates`)
 - Compares local `macros.cfg` against remote macros
 - Lets you apply only selected macro updates
+- Supports skipping individual macro versions and persists those skip decisions
+- Provides a "Reset State & Full Update" action to clear local install/skip state and re-list all available updates
 - Shows current printer state via Moonraker (proxied by backend)
 - Creates backups before every apply and supports restore from UI
 - Triggers a best-effort Klipper restart after apply, then re-polls printer state and refreshes the UI
@@ -111,6 +113,7 @@ Server listens on `0.0.0.0:8000`.
 - `web/app.js` expects the IDs defined in `web/index.html` to remain stable. The frontend boot sequence will now fail fast if required elements are removed or renamed.
 - `GET /api/config` provides the cleanup defaults used by the browser UI, so server-side defaults stay authoritative instead of being duplicated in the client.
 - `POST /api/scan` must continue returning `scan_id`, `modified`, `new`, and `warnings`. The frontend normalizes missing arrays to empty arrays, but it still depends on those top-level keys.
+- `POST /api/scan/reset-state` should return the same scan payload shape plus `state_reset: true`.
 - `POST /api/apply`, `POST /api/cache/cleanup`, and `POST /api/backups/restore` are expected to return JSON for both success and error paths.
 
 ## Project Structure
@@ -174,7 +177,8 @@ python3 -m freedi_updater.i18n_tools sync --dry-run --fail-on-change
 ## Notes
 
 - `printer_model` in `freedi.cfg` must match the remote repository folder name exactly.
-- On startup, the app appends `makro_updates_repo: https://github.com/Shadowrom2020/KlipperVault-Online-Updates` to `freedi.cfg` when the key is missing.
+- The default update repository is `https://github.com/Shadowrom2020/FreeDi-Macro-Updates`.
+- `makro_updates_repo` and `backup_dir` are persisted in the updater config file, not appended to `freedi.cfg`.
 - `makro_updates_repo` must be a GitHub repository URL (`https://github.com/<owner>/<repo>`). Update fetch paths are derived from this setting.
 - Only modified/new macros are applied; delete/removal workflow is intentionally not implemented.
 - Diff/compare logic ignores comment lines starting with `#`.
