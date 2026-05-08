@@ -98,6 +98,7 @@ Server listens on `0.0.0.0:8000`.
 - `GET /api/settings`
 - `PUT /api/settings`
 - `POST /api/scan`
+- `POST /api/scan/reset-state`
 - `POST /api/apply`
 - `GET /api/printer-status`
 - `POST /api/klipper-restart`

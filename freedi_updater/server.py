@@ -125,7 +125,7 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
     if not isinstance(updates, list):
         raise ValueError("updates must be an array")
 
-    allowed_actions = {"update", "add"}
+    allowed_actions = {"update", "add", "skip"}
     validated_updates: list[ApplyUpdate] = []
     for idx, item in enumerate(updates):
         if not isinstance(item, dict):
@@ -136,7 +136,7 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"updates[{idx}].name must be a non-empty string")
         if not isinstance(action, str) or action not in allowed_actions:
-            raise ValueError(f"updates[{idx}].action must be one of: add, update")
+            raise ValueError(f"updates[{idx}].action must be one of: add, skip, update")
 
         validated_updates.append({"name": name, "action": action})
 
@@ -378,6 +378,22 @@ def _handle_scan(environ, start_response):
     )
 
 
+def _handle_reset_state_full_scan(environ, start_response):
+    scan = service.reset_state_and_scan()
+    return _json_response(
+        start_response,
+        "200 OK",
+        {
+            "scan_id": scan.scan_id,
+            "printer_model": scan.printer_model,
+            "modified": scan.modified,
+            "new": scan.new,
+            "warnings": scan.warnings,
+            "state_reset": True,
+        },
+    )
+
+
 def _handle_apply(environ, start_response):
     payload = _read_json_body(environ)
     scan_id, updates = _validate_apply_payload(payload)
@@ -448,6 +464,7 @@ ROUTES = (
     RouteMatch("GET", "/api/backups", _handle_backups),
     RouteMatch("GET", "/api/navi-title", _handle_navi_title),
     RouteMatch("POST", "/api/scan", _handle_scan),
+    RouteMatch("POST", "/api/scan/reset-state", _handle_reset_state_full_scan),
     RouteMatch("POST", "/api/apply", _handle_apply),
     RouteMatch("POST", "/api/klipper-restart", _handle_klipper_restart),
     RouteMatch("POST", "/api/cache/cleanup", _handle_cleanup_cache),

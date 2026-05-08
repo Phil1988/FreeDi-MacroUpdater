@@ -45,6 +45,7 @@
     "kicker": "Azioni",
     "heading": "Flusso di aggiornamento",
     "scan": "Cerca aggiornamenti",
+    "resetFull": "Reimposta stato e aggiornamento completo",
     "apply": "Applica modifiche selezionate",
     "cleanCache": "Svuota cache temporanea",
     "config": "Configurazione",
@@ -112,6 +113,8 @@
   "macro": {
     "modifiedDesc": "Questa macro esiste localmente e differisce dalla versione upstream.",
     "newDesc": "Questa macro non esiste localmente e può essere aggiunta.",
+    "selectionHint": "Selezionata = installa questa versione, non selezionata = salta questa versione.",
+    "localModifiedBadge": "Modificata localmente",
     "version": "Versione",
     "source": "Sorgente"
   },
@@ -157,6 +160,13 @@
       "warningsPending": "{warningCount} avvisi richiedono attenzione prima di aggiornare quelle macro.",
       "allReady": "Tutte le modifiche restituite sono pronte per la selezione."
     },
+    "resetFull": {
+      "title": "Stato reimpostato e scansione completa terminata",
+      "started": "Reimpostazione dello stato locale delle macro e scansione di tutti gli aggiornamenti.",
+      "confirm": "Reimpostare lo stato locale installa/salta ed eseguire una scansione completa? Questo mostrerà di nuovo tutti gli aggiornamenti.",
+      "detail": "Lo stato locale installa/salta è stato reimpostato. Controlla l'elenco completo degli aggiornamenti qui sotto.",
+      "failedDefault": "Il backend non ha potuto reimpostare lo stato ed eseguire una scansione completa."
+    },
     "scanFailed": {
       "title": "Scansione fallita",
       "default": "Il backend non ha potuto completare la scansione."
@@ -179,6 +189,7 @@
     "applySuccess": {
       "title": "Modifiche selezionate applicate",
       "macros": "{count} modifiche macro sono state scritte in macros.cfg.",
+      "skipped": "{count} versioni di macro sono state saltate per i controlli futuri.",
       "backup": "Backup creato in {path}."
     },
     "applyRestarted": {
@@ -249,8 +260,8 @@
     },
     "settingsValidation": {
       "title": "Impostazione non valida",
-      "repoRequired": "L'URL del repository non pu\u00f2 essere vuoto.",
-      "backupDirRequired": "La directory di backup non pu\u00f2 essere vuota."
+      "repoRequired": "L'URL del repository non può essere vuoto.",
+      "backupDirRequired": "La directory di backup non può essere vuota."
     },
     "settingsSaveFailed": {
       "title": "Impossibile salvare le impostazioni",
@@ -258,7 +269,7 @@
     },
     "settingsSaved": {
       "title": "Impostazioni salvate",
-      "detail": "L'URL del repository \u00e8 stato aggiornato ed \u00e8 attivo immediatamente."
+      "detail": "L'URL del repository è stato aggiornato ed è attivo immediatamente."
     },
     "backendUnavailableFetch": {
       "message": "Impossibile raggiungere il servizio backend. Verifica che il servizio di aggiornamento e il proxy nginx siano in esecuzione."

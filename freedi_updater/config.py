@@ -14,7 +14,7 @@ PRINTER_MODEL_PATTERN = re.compile(r"^\s*printer_model\s*:\s*([^#\n\r]+)")
 MAKRO_UPDATES_REPO_PATTERN = re.compile(r"^\s*makro_updates_repo\s*:\s*([^#\n\r]+)")
 SECTION_HEADER_PATTERN = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 UPDATE_DIALOG_HEADER_PATTERN = re.compile(r"^\s*\[gcode_macro\s+UPDATE_DIALOG\]\s*$", re.IGNORECASE)
-DEFAULT_MAKRO_UPDATES_REPO = "https://github.com/Shadowrom2020/KlipperVault-Online-Updates"
+DEFAULT_MAKRO_UPDATES_REPO = "https://github.com/Shadowrom2020/FreeDi-Macro-Updates"
 MACRO_UPDATER_CONFIG_SECTION = "macro_updater"
 MACRO_UPDATER_CONFIG_KEY = "makro_updates_repo"
 BACKUP_DIR_CONFIG_KEY = "backup_dir"
@@ -50,6 +50,7 @@ class RuntimePaths:
     temp_dir: Path
     config_dir: Path | None = None
     macro_updater_config: Path | None = None
+    macro_state_file: Path | None = None
 
 
 def default_runtime_paths() -> RuntimePaths:
@@ -63,6 +64,7 @@ def default_runtime_paths() -> RuntimePaths:
         temp_dir=runtime_base / "tmp",
         config_dir=config_base,
         macro_updater_config=config_base / "config.ini",
+        macro_state_file=config_base / "macro_state.json",
     )
 
 

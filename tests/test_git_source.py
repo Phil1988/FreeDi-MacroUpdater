@@ -11,7 +11,7 @@ class GitSourceTests(unittest.TestCase):
     def test_fetch_manifest_parses_valid_payload(self):
         manifest_payload = (
             '{"macros": ['
-            '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", '
+            '{"macro_name": "BEEP", "file": "freedi/q1_pro/BEEP.macro", '
             '"version": "2026-05-03", "checksum_sha256": "abc"}'
             ']}'
         )
@@ -21,6 +21,19 @@ class GitSourceTests(unittest.TestCase):
 
         self.assertEqual(len(manifest.macros), 1)
         self.assertEqual(manifest.macros[0].macro_name, "BEEP")
+        self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.macro")
+
+    def test_fetch_manifest_accepts_legacy_path_key(self):
+        manifest_payload = (
+            '{"macros": ['
+            '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", '
+            '"version": "2026-05-03", "checksum_sha256": "abc"}'
+            ']}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            manifest = fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
         self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.json")
 
     def test_fetch_manifest_uses_configured_repo_url(self):
@@ -50,6 +63,16 @@ class GitSourceTests(unittest.TestCase):
         ):
             with self.assertRaises(SourceError):
                 fetch_macro_json("freedi/q1_pro/BEEP.json", "https://github.com/acme/repo")
+
+    def test_fetch_macro_json_wraps_macro_text_payload(self):
+        with patch(
+            "freedi_updater.git_source._download_text",
+            return_value="[gcode_macro BEEP]\ngcode:\n  M300\n",
+        ):
+            payload = fetch_macro_json("freedi/q1_pro/BEEP.macro", "https://github.com/acme/repo")
+
+        self.assertIn("section_text", payload)
+        self.assertIn("[gcode_macro BEEP]", payload["section_text"])
 
     def test_fetch_macro_json_rejects_non_github_repo(self):
         with self.assertRaises(SourceError):

@@ -71,6 +71,7 @@ const elements = {
   selectedCount: getRequiredElement('selected-count'),
   refreshStatus: getRequiredElement('refresh-status'),
   scan: getRequiredElement('scan'),
+  resetStateFullScan: getRequiredElement('reset-state-full-scan'),
   apply: getRequiredElement('apply'),
   cleanupCache: getRequiredElement('cleanup-cache'),
   openSettings: getRequiredElement('open-settings'),
@@ -82,6 +83,7 @@ const elements = {
 const actionButtons = [
   elements.refreshStatus,
   elements.scan,
+  elements.resetStateFullScan,
   elements.apply,
   elements.cleanupCache,
   elements.openSettings,
@@ -683,7 +685,7 @@ function formatTimestamp(value) {
 function updateSelectionCount() {
   let count = 0;
   for (const action of appState.selected.values()) {
-    if (action) {
+    if (action && action !== 'skip') {
       count += 1;
     }
   }
@@ -1178,7 +1180,7 @@ function createMacroCheckbox(type, macroName) {
   checkbox.type = 'checkbox';
   checkbox.checked = true;
   checkbox.addEventListener('change', () => {
-    appState.selected.set(macroName, checkbox.checked ? type : null);
+    appState.selected.set(macroName, checkbox.checked ? type : 'skip');
     updateSelectionCount();
   });
   return checkbox;
@@ -1188,7 +1190,7 @@ function createMacroCheckbox(type, macroName) {
  * Build the left side of a macro row including checkbox and summary text.
  *
  * @param {string} type
- * @param {{name: string}} macro
+ * @param {{name: string, local_modified?: boolean}} macro
  * @returns {HTMLElement}
  */
 function createMacroTitle(type, macro) {
@@ -1196,9 +1198,14 @@ function createMacroTitle(type, macro) {
   const titleText = createElement('div');
   const name = createElement('strong', 'macro-name', macro.name);
   const summary = createElement('p', 'macro-summary', describeMacroChange(type));
+  const hint = createElement('p', 'macro-summary', i18n.t('macro.selectionHint'));
 
   titleText.appendChild(name);
   titleText.appendChild(summary);
+  if (macro.local_modified) {
+    titleText.appendChild(createElement('span', 'macro-badge macro-badge-local', i18n.t('macro.localModifiedBadge')));
+  }
+  titleText.appendChild(hint);
   title.appendChild(createMacroCheckbox(type, macro.name));
   title.appendChild(titleText);
   return title;
@@ -1226,7 +1233,7 @@ function appendMacroMeta(meta, macro) {
  * Build the header block for a macro card.
  *
  * @param {string} type
- * @param {{name: string, version?: string, path?: string}} macro
+ * @param {{name: string, version?: string, path?: string, local_modified?: boolean}} macro
  * @returns {HTMLElement}
  */
 function createMacroHeader(type, macro) {
@@ -1251,7 +1258,11 @@ function rowForMacro(type, macro) {
   const head = createMacroHeader(type, macro);
   row.appendChild(head);
 
-  if (macro.diff) {
+  // Always expose review details for updates, including version-only updates
+  // where the textual macro body is unchanged.
+  if (type === 'update') {
+    row.appendChild(createDiffDetails(macro.diff || ''));
+  } else if (macro.diff) {
     row.appendChild(createDiffDetails(macro.diff));
   }
 
@@ -1620,6 +1631,32 @@ async function scan() {
 }
 
 /**
+ * Reset local macro state and run a full scan that ignores previous state.
+ *
+ * @returns {Promise<void>}
+ */
+async function resetStateAndFullScan() {
+  if (!window.confirm(i18n.t('result.resetFull.confirm'))) {
+    return;
+  }
+
+  return withBusyAction(async () => {
+    setResult('warning', i18n.t('result.scanStarted.title'), [i18n.t('result.resetFull.started')]);
+    resetSelectionState();
+
+    const { response, data } = await fetchJson(buildApiPath('/scan/reset-state'), { method: 'POST' });
+
+    if (!response.ok) {
+      resetScanResults(data.error || i18n.t('result.resetFull.failedDefault'));
+      return;
+    }
+
+    renderScanResults(normalizeScanData(data));
+    setResult('success', i18n.t('result.resetFull.title'), [i18n.t('result.resetFull.detail')]);
+  });
+}
+
+/**
  * Trigger a one-time automatic scan when the UI is first opened.
  *
  * @returns {Promise<void>}
@@ -1668,6 +1705,9 @@ async function apply() {
       }
 
       const details = [i18n.t('result.applySuccess.macros', { count: data.applied || 0 })];
+      if (data.skipped) {
+        details.push(i18n.t('result.applySuccess.skipped', { count: data.skipped }));
+      }
       if (data.backup) {
         details.push(i18n.t('result.applySuccess.backup', { path: data.backup }));
       }
@@ -1761,6 +1801,7 @@ async function restoreBackup() {
 
 elements.refreshStatus.addEventListener('click', () => runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title')));
 elements.scan.addEventListener('click', () => runUiAction(scan, 'error', i18n.t('result.scanFailed.title')));
+elements.resetStateFullScan.addEventListener('click', () => runUiAction(resetStateAndFullScan, 'error', i18n.t('result.resetFull.title')));
 elements.apply.addEventListener('click', () => runUiAction(apply, 'error', i18n.t('result.applyFailed.title')));
 elements.backupSelect.addEventListener('change', () => {
   renderBackupMeta(elements.backupSelect.value);

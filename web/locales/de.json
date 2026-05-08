@@ -2,27 +2,27 @@
   "header": {
     "eyebrow": "FreeDi Wartung",
     "title": "FreeDi Makro-Updater",
-    "subtitle": "Upstream-Makro\u00e4nderungen pr\u00fcfen, Updates ausw\u00e4hlen und lokale Backups sichern.",
+    "subtitle": "Upstream-Makroänderungen prüfen, Updates auswählen und lokale Backups sichern.",
     "chip": {
       "activeScan": "Aktiver Scan",
-      "selectedChanges": "Ausgew\u00e4hlte \u00c4nderungen",
+      "selectedChanges": "Ausgewählte Änderungen",
       "language": "Sprache",
       "none": "Kein"
     }
   },
   "status": {
     "kicker": "Status",
-    "heading": "\u00dcbersicht Drucker",
+    "heading": "Übersicht Drucker",
     "refresh": "Status aktualisieren",
-    "loading": "Wird geladen\u2026",
+    "loading": "Wird geladen…",
     "printerModel": "Druckermodell",
     "printerNotDetected": "Nicht erkannt",
     "printerModelNote": "Modell wird aus freedi.cfg gelesen.",
     "freediConfig": "FreeDi-Konfiguration",
-    "freediConfigNote": "Ben\u00f6tigt zur Erkennung des Druckermodells.",
+    "freediConfigNote": "Benötigt zur Erkennung des Druckermodells.",
     "macrosCfg": "macros.cfg",
     "macrosCfgNote": "Updates und Wiederherstellungen schreiben in diese Datei.",
-    "tempCache": "Tempor\u00e4rer Cache",
+    "tempCache": "Temporärer Cache",
     "backupDir": "Backup-Verzeichnis",
     "appVersion": "App-Version",
     "appVersionNote": "Git-Tag und Anzahl der Commits seit dem letzten Tag.",
@@ -35,7 +35,7 @@
     "stateError": "Fehler",
     "stateUnknown": "Unbekannt",
     "configFiles": "Konfigurationsdateien",
-    "configFilesNote": "freedi.cfg und macros.cfg m\u00fcssen beide vorhanden sein.",
+    "configFilesNote": "freedi.cfg und macros.cfg müssen beide vorhanden sein.",
     "configBothReady": "OK",
     "configFreediMissing": "freedi.cfg fehlt",
     "configMacrosMissing": "macros.cfg fehlt",
@@ -45,49 +45,50 @@
     "kicker": "Aktionen",
     "heading": "Update-Workflow",
     "scan": "Nach Updates suchen",
-    "apply": "Ausgew\u00e4hlte \u00c4nderungen \u00fcbernehmen",
-    "cleanCache": "Tempor\u00e4ren Cache leeren",
+    "resetFull": "Status zurücksetzen & Vollständiges Update",
+    "apply": "Ausgewählte Änderungen übernehmen",
+    "cleanCache": "Temporären Cache leeren",
     "config": "Konfiguration",
     "note": "Vor jedem Schreiben in macros.cfg wird automatisch ein Backup erstellt."
   },
   "summary": {
-    "kicker": "Scan-\u00dcbersicht",
-    "heading": "\u00c4nderungen zur \u00dcberpr\u00fcfung bereit",
-    "modified": "Ge\u00e4ndert",
+    "kicker": "Scan-Übersicht",
+    "heading": "Änderungen zur Überprüfung bereit",
+    "modified": "Geändert",
     "new": "Neu",
     "warnings": "Warnungen"
   },
   "changes": {
-    "kicker": "Makro-\u00c4nderungen",
-    "heading": "Makro-\u00c4nderungen"
+    "kicker": "Makro-Änderungen",
+    "heading": "Makro-Änderungen"
   },
   "modified": {
-    "kicker": "Ge\u00e4nderte Makros",
-    "heading": "Makro-Updates pr\u00fcfen"
+    "kicker": "Geänderte Makros",
+    "heading": "Makro-Updates prüfen"
   },
   "additions": {
     "kicker": "Neue Makros",
-    "heading": "Neue Erg\u00e4nzungen pr\u00fcfen"
+    "heading": "Neue Ergänzungen prüfen"
   },
   "backups": {
     "kicker": "Backups",
     "heading": "Gespeicherte macros.cfg-Kopien wiederherstellen",
-    "selectLabel": "Verf\u00fcgbare Backups",
+    "selectLabel": "Verfügbare Backups",
     "refresh": "Backups aktualisieren",
-    "restore": "Ausgew\u00e4hltes Backup wiederherstellen",
+    "restore": "Ausgewähltes Backup wiederherstellen",
     "noBackupsOption": "Keine Backups gefunden",
-    "noBackupsTitle": "Keine Backups verf\u00fcgbar",
-    "noBackupsMessage": "Ein Backup erscheint hier nach der ersten \u00dcbertragung oder Wiederherstellung.",
-    "chooseTitle": "Backup ausw\u00e4hlen",
-    "chooseMessage": "Die Auswahl eines Backups zeigt Erstellungsdatum und Gr\u00f6\u00dfe.",
+    "noBackupsTitle": "Keine Backups verfügbar",
+    "noBackupsMessage": "Ein Backup erscheint hier nach der ersten Übertragung oder Wiederherstellung.",
+    "chooseTitle": "Backup auswählen",
+    "chooseMessage": "Die Auswahl eines Backups zeigt Erstellungsdatum und Größe.",
     "created": "Erstellt",
-    "size": "Gr\u00f6\u00dfe",
-    "optionFormat": "{timestamp} \u2013 {name}"
+    "size": "Größe",
+    "optionFormat": "{timestamp} – {name}"
   },
   "modal": {
     "title": "Backend nicht erreichbar",
-    "message": "Der Backend-Dienst ist nicht erreichbar. Bitte pr\u00fcfen, ob der Updater-Dienst und der nginx-Proxy laufen.",
-    "note": "Die Oberfl\u00e4che ist pausiert, bis eine Backend-Verbindung verf\u00fcgbar ist.",
+    "message": "Der Backend-Dienst ist nicht erreichbar. Bitte prüfen, ob der Updater-Dienst und der nginx-Proxy laufen.",
+    "note": "Die Oberfläche ist pausiert, bis eine Backend-Verbindung verfügbar ist.",
     "retry": "Verbindung erneut versuchen"
   },
   "restartModal": {
@@ -96,7 +97,7 @@
   },
   "settings": {
     "title": "Updater-Konfiguration",
-    "description": "W\u00e4hlen Sie die Repository-URL f\u00fcr Makro-Updates.",
+    "description": "Wählen Sie die Repository-URL für Makro-Updates.",
     "repoLabel": "makro_updates_repo",
     "backupDirLabel": "backup_dir",
     "cancel": "Abbrechen",
@@ -111,37 +112,39 @@
   },
   "macro": {
     "modifiedDesc": "Dieses Makro existiert lokal und weicht von der Upstream-Version ab.",
-    "newDesc": "Dieses Makro existiert lokal nicht und kann hinzugef\u00fcgt werden.",
+    "newDesc": "Dieses Makro existiert lokal nicht und kann hinzugefügt werden.",
+    "selectionHint": "Markiert = diese Version installieren, nicht markiert = diese Version überspringen.",
+    "localModifiedBadge": "Lokal geändert",
     "version": "Version",
     "source": "Quelle"
   },
   "diff": {
     "reviewLink": "Unterschiede anzeigen",
-    "noLines": "Es wurden keine lesbaren Diff-Zeilen zur\u00fcckgegeben."
+    "noLines": "Es wurden keine lesbaren Diff-Zeilen zurückgegeben."
   },
   "warning": {
-    "skipped": "{name} wurde \u00fcbersprungen",
-    "checksumMismatch": "Der heruntergeladene Inhalt stimmte nicht mit der Manifest-Pr\u00fcfsumme \u00fcberein.",
+    "skipped": "{name} wurde übersprungen",
+    "checksumMismatch": "Der heruntergeladene Inhalt stimmte nicht mit der Manifest-Prüfsumme überein.",
     "sourcePrefix": "Quelle: {path}",
     "unknownReason": "Unbekannte Warnung"
   },
   "scan": {
     "initialEmpty": {
       "title": "Noch keine Scan-Ergebnisse",
-      "modifiedMessage": "Scan starten, um ge\u00e4nderte lokale Makros zu sehen.",
+      "modifiedMessage": "Scan starten, um geänderte lokale Makros zu sehen.",
       "newMessage": "Scan starten, um neue Upstream-Makros zu sehen."
     },
     "noModified": {
-      "title": "Keine ge\u00e4nderten Makros gefunden",
-      "message": "Die lokalen Makros stimmen bereits mit den gepr\u00fcften Upstream-Versionen \u00fcberein."
+      "title": "Keine geänderten Makros gefunden",
+      "message": "Die lokalen Makros stimmen bereits mit den geprüften Upstream-Versionen überein."
     },
     "noNew": {
       "title": "Keine neuen Makros gefunden",
-      "message": "F\u00fcr das erkannte Modell gibt es keine neuen Upstream-Makros."
+      "message": "Für das erkannte Modell gibt es keine neuen Upstream-Makros."
     },
     "errorEmpty": {
-      "modifiedTitle": "Keine ge\u00e4nderten Makros verf\u00fcgbar",
-      "newTitle": "Keine neuen Makros verf\u00fcgbar",
+      "modifiedTitle": "Keine geänderten Makros verfügbar",
+      "newTitle": "Keine neuen Makros verfügbar",
       "message": "Erneut scannen, sobald der Fehler behoben ist."
     }
   },
@@ -152,33 +155,41 @@
     },
     "scanComplete": {
       "title": "Scan abgeschlossen",
-      "noDiff": "F\u00fcr das aktuelle Druckermodell wurden keine Unterschiede gefunden.",
-      "diffSummary": "{modifiedCount} ge\u00e4nderte und {newCount} neue Makros sind bereit zur \u00dcberpr\u00fcfung.",
-      "warningsPending": "{warningCount} Warnungen m\u00fcssen beachtet werden, bevor diese Makros aktualisiert werden k\u00f6nnen.",
-      "allReady": "Alle zur\u00fcckgegebenen \u00c4nderungen sind zur Auswahl bereit."
+      "noDiff": "Für das aktuelle Druckermodell wurden keine Unterschiede gefunden.",
+      "diffSummary": "{modifiedCount} geänderte und {newCount} neue Makros sind bereit zur Überprüfung.",
+      "warningsPending": "{warningCount} Warnungen müssen beachtet werden, bevor diese Makros aktualisiert werden können.",
+      "allReady": "Alle zurückgegebenen Änderungen sind zur Auswahl bereit."
+    },
+    "resetFull": {
+      "title": "Status zurückgesetzt und vollständiger Scan abgeschlossen",
+      "started": "Lokaler Makro-Status wird zurückgesetzt und alle Updates werden gescannt.",
+      "confirm": "Lokalen Installations-/Überspringen-Status zurücksetzen und einen vollständigen Scan starten? Dadurch werden alle Updates erneut angezeigt.",
+      "detail": "Lokaler Installations-/Überspringen-Status wurde zurückgesetzt. Prüfen Sie unten die vollständige Update-Liste.",
+      "failedDefault": "Das Backend konnte den Status nicht zurücksetzen und keinen vollständigen Scan ausführen."
     },
     "scanFailed": {
       "title": "Scan fehlgeschlagen",
-      "default": "Das Backend konnte den Scan nicht abschlie\u00dfen."
+      "default": "Das Backend konnte den Scan nicht abschließen."
     },
     "scanInvalidated": {
-      "title": "Neuen Scan durchf\u00fchren, bevor weitere \u00c4nderungen \u00fcbernommen werden"
+      "title": "Neuen Scan durchführen, bevor weitere Änderungen übernommen werden"
     },
     "applyNoScan": {
       "title": "Kein aktiver Scan",
-      "detail": "Bitte zuerst einen neuen Scan durchf\u00fchren."
+      "detail": "Bitte zuerst einen neuen Scan durchführen."
     },
     "applyNothingSelected": {
-      "title": "Nichts ausgew\u00e4hlt",
-      "detail": "Mindestens ein Makro vor dem \u00dcbernehmen ausw\u00e4hlen."
+      "title": "Nichts ausgewählt",
+      "detail": "Mindestens ein Makro vor dem Übernehmen auswählen."
     },
     "applyFailed": {
-      "title": "\u00dcbernehmen fehlgeschlagen",
-      "default": "Das Backend hat die ausgew\u00e4hlten Updates abgelehnt."
+      "title": "Übernehmen fehlgeschlagen",
+      "default": "Das Backend hat die ausgewählten Updates abgelehnt."
     },
     "applySuccess": {
-      "title": "Ausgew\u00e4hlte \u00c4nderungen \u00fcbernommen",
-      "macros": "{count} Makro-\u00c4nderungen wurden in macros.cfg geschrieben.",
+      "title": "Ausgewählte Änderungen übernommen",
+      "macros": "{count} Makro-Änderungen wurden in macros.cfg geschrieben.",
+      "skipped": "{count} Makro-Versionen wurden für künftige Prüfungen übersprungen.",
       "backup": "Backup erstellt unter {path}."
     },
     "applyRestarted": {
@@ -195,17 +206,17 @@
     },
     "cacheCleanupFailed": {
       "title": "Cache-Bereinigung fehlgeschlagen",
-      "default": "Das Backend konnte die Cache-Bereinigung nicht abschlie\u00dfen."
+      "default": "Das Backend konnte die Cache-Bereinigung nicht abschließen."
     },
     "cacheCleanupSuccess": {
-      "title": "Tempor\u00e4rer Cache geleert",
+      "title": "Temporärer Cache geleert",
       "files": "{files} Dateien und {dirs} Verzeichnisse wurden entfernt.",
       "bytes": "{freed} freigegeben, {remaining} noch im Cache.",
       "scans": "{removed} veraltete Scan-Sitzungen entfernt, {remainingScans} noch aktiv."
     },
     "restoreNoBackup": {
-      "title": "Kein Backup ausgew\u00e4hlt",
-      "detail": "Bitte vor der Wiederherstellung ein Backup ausw\u00e4hlen."
+      "title": "Kein Backup ausgewählt",
+      "detail": "Bitte vor der Wiederherstellung ein Backup auswählen."
     },
     "restoreConfirm": "Backup {name} wiederherstellen? Die aktuelle macros.cfg wird zuerst gesichert.",
     "restoreFailed": {
@@ -216,11 +227,11 @@
       "title": "Backup wiederhergestellt",
       "restored": "{name} wurde in macros.cfg wiederhergestellt.",
       "safety": "Die aktuelle macros.cfg wurde als {path} gesichert.",
-      "noSafety": "Kein Pfad f\u00fcr das Sicherheits-Backup zur\u00fcckgegeben."
+      "noSafety": "Kein Pfad für das Sicherheits-Backup zurückgegeben."
     },
     "statusRefreshFailed": {
       "title": "Status-Aktualisierung fehlgeschlagen",
-      "default": "Das Backend hat keine Statusdaten zur\u00fcckgegeben."
+      "default": "Das Backend hat keine Statusdaten zurückgegeben."
     },
     "backupRefreshFailed": {
       "title": "Backup-Aktualisierung fehlgeschlagen",
@@ -228,11 +239,11 @@
     },
     "retrying": {
       "title": "Backend-Verbindung wird erneut versucht",
-      "detail": "Verf\u00fcgbarkeit des Dienstes wird gepr\u00fcft\u2026"
+      "detail": "Verfügbarkeit des Dienstes wird geprüft…"
     },
     "backendRestored": {
       "title": "Backend-Verbindung wiederhergestellt",
-      "detail": "Die Oberfl\u00e4che ist wieder aktiv."
+      "detail": "Die Oberfläche ist wieder aktiv."
     },
     "backendUnreachable": {
       "title": "Backend nicht erreichbar"
@@ -245,10 +256,10 @@
     },
     "settingsLoadFailed": {
       "title": "Einstellungen konnten nicht geladen werden",
-      "default": "Das Backend hat keine Einstellungsdaten zur\u00fcckgegeben."
+      "default": "Das Backend hat keine Einstellungsdaten zurückgegeben."
     },
     "settingsValidation": {
-      "title": "Ung\u00fcltige Einstellung",
+      "title": "Ungültige Einstellung",
       "repoRequired": "Die Repository-URL darf nicht leer sein.",
       "backupDirRequired": "Das Backup-Verzeichnis darf nicht leer sein."
     },
@@ -261,11 +272,11 @@
       "detail": "Die Repository-URL wurde aktualisiert und ist sofort aktiv."
     },
     "backendUnavailableFetch": {
-      "message": "Der Backend-Dienst ist nicht erreichbar. Bitte pr\u00fcfen, ob der Updater-Dienst und der nginx-Proxy laufen."
+      "message": "Der Backend-Dienst ist nicht erreichbar. Bitte prüfen, ob der Updater-Dienst und der nginx-Proxy laufen."
     },
     "backendGateway": {
-      "message": "Der Backend-Dienst ist nicht erreichbar. Bitte pr\u00fcfen, ob der Updater-Dienst l\u00e4uft und \u00fcber nginx erreichbar ist."
+      "message": "Der Backend-Dienst ist nicht erreichbar. Bitte prüfen, ob der Updater-Dienst läuft und über nginx erreichbar ist."
     },
-    "backendBadResponse": "Unerwartete Server-Antwort (HTTP {status}). Bitte pr\u00fcfen, ob der nginx-Proxy korrekt konfiguriert ist und der Dienst l\u00e4uft."
+    "backendBadResponse": "Unerwartete Server-Antwort (HTTP {status}). Bitte prüfen, ob der nginx-Proxy korrekt konfiguriert ist und der Dienst läuft."
   }
 }

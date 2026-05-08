@@ -37,11 +37,17 @@ class ManifestMacro:
     path: str
     version: str
     checksum_sha256: str
+    source_file: str = ""
+    category: str = ""
 
 
 @dataclass(frozen=True)
 class ModelManifest:
     macros: list[ManifestMacro]
+    manifest_version: str = ""
+    vendor: str = ""
+    model: str = ""
+    updated: str = ""
 
 
 def _normalize_repo_path(path_in_repo: str) -> str:
@@ -124,6 +130,20 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
     if not isinstance(entries, list):
         raise SourceError("Invalid manifest format: macros must be an array")
 
+    manifest_version = data.get("manifest_version", "")
+    vendor = data.get("vendor", "")
+    manifest_model = data.get("model", "")
+    updated = data.get("updated", "")
+
+    if manifest_version and not isinstance(manifest_version, str):
+        raise SourceError("Invalid manifest_version")
+    if vendor and not isinstance(vendor, str):
+        raise SourceError("Invalid vendor")
+    if manifest_model and not isinstance(manifest_model, str):
+        raise SourceError("Invalid model")
+    if updated and not isinstance(updated, str):
+        raise SourceError("Invalid updated")
+
     macros: list[ManifestMacro] = []
 
     for idx, entry in enumerate(entries):
@@ -131,11 +151,11 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
             raise SourceError(f"Invalid manifest entry at index {idx}")
 
         macro_name = entry.get("macro_name")
-        macro_path = entry.get("path")
+        macro_path = entry.get("file", entry.get("path"))
         if not isinstance(macro_name, str) or not macro_name.strip():
             raise SourceError(f"Invalid macro_name at index {idx}")
         if not isinstance(macro_path, str) or not macro_path.strip():
-            raise SourceError(f"Invalid path at index {idx}")
+            raise SourceError(f"Invalid file/path at index {idx}")
 
         macros.append(
             ManifestMacro(
@@ -143,21 +163,43 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
                 path=_normalize_repo_path(macro_path),
                 version=str(entry.get("version", "")),
                 checksum_sha256=str(entry.get("checksum_sha256", "")),
+                source_file=str(entry.get("source_file", "")),
+                category=str(entry.get("category", "")),
             )
         )
 
-    return ModelManifest(macros=macros)
+    return ModelManifest(
+        manifest_version=manifest_version if isinstance(manifest_version, str) else "",
+        vendor=vendor if isinstance(vendor, str) else "",
+        model=manifest_model if isinstance(manifest_model, str) else "",
+        updated=updated if isinstance(updated, str) else "",
+        macros=macros,
+    )
 
 
 def fetch_macro_json(
     path_in_repo: str,
     repo_url: str = DEFAULT_MAKRO_UPDATES_REPO,
 ) -> Dict[str, Any]:
-    """Fetch a single macro JSON payload and require an embedded `section_text`."""
+    """Fetch a single macro payload.
+
+    New manifests point to raw `.macro` files. For those payloads we synthesize the
+    legacy JSON shape (`{"section_text": ...}`) so the updater pipeline can stay
+    format-agnostic. Older `.json` payloads are still accepted for compatibility.
+    """
 
     safe_path = _normalize_repo_path(path_in_repo)
     raw_base = _raw_base_from_repo_url(repo_url)
     url = f"{raw_base}/{safe_path}"
+
+    # New format: raw macro text in `.macro` files.
+    if safe_path.lower().endswith(".macro"):
+        section_text = _download_text(url)
+        if not isinstance(section_text, str) or not section_text.strip():
+            raise SourceError(f"Invalid macro content for {safe_path}")
+        return {"section_text": section_text}
+
+    # Legacy compatibility: JSON payload with `section_text`.
     payload = json.loads(_download_text(url))
     if not isinstance(payload, dict):
         raise SourceError(f"Invalid macro JSON for {safe_path}")

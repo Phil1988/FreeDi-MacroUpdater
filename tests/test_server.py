@@ -8,6 +8,7 @@ import urllib.error
 from unittest.mock import MagicMock, patch
 
 from freedi_updater.server import app
+from freedi_updater.updater import ScanResult
 
 
 class ServerTests(unittest.TestCase):
@@ -355,6 +356,67 @@ class ServerTests(unittest.TestCase):
 
         self.assertEqual(status["code"], "400 Bad Request")
         self.assertIn("action", decoded["error"])
+
+    def test_apply_accepts_skip_action(self):
+        payload = json.dumps(
+            {
+                "scan_id": "abc",
+                "updates": [{"name": "PRINT_START", "action": "skip"}],
+            }
+        ).encode("utf-8")
+        environ = {
+            "REQUEST_METHOD": "POST",
+            "PATH_INFO": "/api/apply",
+            "wsgi.input": io.BytesIO(payload),
+            "CONTENT_LENGTH": str(len(payload)),
+        }
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+            status["headers"] = headers
+
+        with patch(
+            "freedi_updater.server.service.apply",
+            return_value={"applied": 0, "skipped": 1, "backup": None},
+        ) as apply_call:
+            body = b"".join(app(environ, start_response))
+
+        self.assertEqual(status["code"], "200 OK")
+        apply_call.assert_called_once()
+        decoded = json.loads(body.decode("utf-8"))
+        self.assertEqual(decoded["skipped"], 1)
+
+    def test_reset_state_full_scan_endpoint(self):
+        environ = {
+            "REQUEST_METHOD": "POST",
+            "PATH_INFO": "/api/scan/reset-state",
+            "wsgi.input": io.BytesIO(b"{}"),
+            "CONTENT_LENGTH": "2",
+        }
+        status = {}
+
+        def start_response(code, headers):
+            status["code"] = code
+            status["headers"] = headers
+
+        with patch(
+            "freedi_updater.server.service.reset_state_and_scan",
+            return_value=ScanResult(
+                scan_id="scan-1",
+                printer_model="q1_pro",
+                modified=[{"name": "PRINT_START"}],
+                new=[],
+                warnings=[],
+            ),
+        ) as reset_scan:
+            body = b"".join(app(environ, start_response))
+
+        self.assertEqual(status["code"], "200 OK")
+        reset_scan.assert_called_once_with()
+        decoded = json.loads(body.decode("utf-8"))
+        self.assertEqual(decoded["scan_id"], "scan-1")
+        self.assertTrue(decoded["state_reset"])
 
     # ------------------------------------------------------------------
     # /api/printer-status

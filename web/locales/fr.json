@@ -1,41 +1,41 @@
 {
   "header": {
     "eyebrow": "Maintenance FreeDi",
-    "title": "Mise \u00e0 jour des macros FreeDi",
-    "subtitle": "Examinez les modifications des macros en amont, choisissez les mises \u00e0 jour et conservez des sauvegardes locales.",
+    "title": "Mise à jour des macros FreeDi",
+    "subtitle": "Examinez les modifications des macros en amont, choisissez les mises à jour et conservez des sauvegardes locales.",
     "chip": {
       "activeScan": "Analyse active",
-      "selectedChanges": "Modifications s\u00e9lectionn\u00e9es",
+      "selectedChanges": "Modifications sélectionnées",
       "language": "Langue",
       "none": "Aucune"
     }
   },
   "status": {
     "kicker": "Statut",
-    "heading": "Vue d\u2019ensemble de l\u2019imprimante",
+    "heading": "Vue d’ensemble de l’imprimante",
     "refresh": "Actualiser le statut",
-    "loading": "Chargement\u2026",
-    "printerModel": "Mod\u00e8le d\u2019imprimante",
-    "printerNotDetected": "Non d\u00e9tect\u00e9",
-    "printerModelNote": "Le mod\u00e8le est lu depuis freedi.cfg.",
+    "loading": "Chargement…",
+    "printerModel": "Modèle d’imprimante",
+    "printerNotDetected": "Non détecté",
+    "printerModelNote": "Le modèle est lu depuis freedi.cfg.",
     "freediConfig": "Configuration FreeDi",
-    "freediConfigNote": "N\u00e9cessaire pour d\u00e9tecter le mod\u00e8le d\u2019imprimante.",
+    "freediConfigNote": "Nécessaire pour détecter le modèle d’imprimante.",
     "macrosCfg": "macros.cfg",
-    "macrosCfgNote": "Les mises \u00e0 jour et restaurations \u00e9crivent dans ce fichier.",
+    "macrosCfgNote": "Les mises à jour et restaurations écrivent dans ce fichier.",
     "tempCache": "Cache temporaire",
-    "backupDir": "R\u00e9pertoire de sauvegardes",
+    "backupDir": "Répertoire de sauvegardes",
     "appVersion": "Version de l'application",
     "appVersionNote": "Tag Git et nombre de commits depuis le dernier tag.",
-    "printerState": "\u00c9tat de l'imprimante",
-    "printerStateNote": "\u00c9tat actuel rapport\u00e9 par Moonraker.",
+    "printerState": "État de l'imprimante",
+    "printerStateNote": "État actuel rapporté par Moonraker.",
     "printerStateUnreachable": "Inaccessible",
-    "stateReady": "Pr\u00eat",
-    "stateStartup": "D\u00e9marrage",
-    "stateShutdown": "Arr\u00eat",
+    "stateReady": "Prêt",
+    "stateStartup": "Démarrage",
+    "stateShutdown": "Arrêt",
     "stateError": "Erreur",
     "stateUnknown": "Inconnu",
     "configFiles": "Fichiers de config",
-    "configFilesNote": "freedi.cfg et macros.cfg doivent \u00eatre pr\u00e9sents.",
+    "configFilesNote": "freedi.cfg et macros.cfg doivent être présents.",
     "configBothReady": "OK",
     "configFreediMissing": "freedi.cfg manquant",
     "configMacrosMissing": "macros.cfg manquant",
@@ -43,17 +43,18 @@
   },
   "actions": {
     "kicker": "Actions",
-    "heading": "Flux de mise \u00e0 jour",
-    "scan": "Rechercher des mises \u00e0 jour",
-    "apply": "Appliquer les modifications s\u00e9lectionn\u00e9es",
+    "heading": "Flux de mise à jour",
+    "scan": "Rechercher des mises à jour",
+    "resetFull": "Réinitialiser l'état et mise à jour complète",
+    "apply": "Appliquer les modifications sélectionnées",
     "cleanCache": "Vider le cache temporaire",
     "config": "Configuration",
-    "note": "Une sauvegarde est toujours cr\u00e9\u00e9e avant toute \u00e9criture dans macros.cfg."
+    "note": "Une sauvegarde est toujours créée avant toute écriture dans macros.cfg."
   },
   "summary": {
-    "kicker": "R\u00e9sum\u00e9 de l\u2019analyse",
-    "heading": "Modifications pr\u00eates \u00e0 examiner",
-    "modified": "Modifi\u00e9es",
+    "kicker": "Résumé de l’analyse",
+    "heading": "Modifications prêtes à examiner",
+    "modified": "Modifiées",
     "new": "Nouvelles",
     "warnings": "Avertissements"
   },
@@ -62,8 +63,8 @@
     "heading": "Modifications des macros"
   },
   "modified": {
-    "kicker": "Macros modifi\u00e9es",
-    "heading": "Examiner les mises \u00e0 jour des macros"
+    "kicker": "Macros modifiées",
+    "heading": "Examiner les mises à jour des macros"
   },
   "additions": {
     "kicker": "Nouvelles macros",
@@ -74,21 +75,21 @@
     "heading": "Restaurer des copies de macros.cfg",
     "selectLabel": "Sauvegardes disponibles",
     "refresh": "Actualiser les sauvegardes",
-    "restore": "Restaurer la sauvegarde s\u00e9lectionn\u00e9e",
-    "noBackupsOption": "Aucune sauvegarde trouv\u00e9e",
+    "restore": "Restaurer la sauvegarde sélectionnée",
+    "noBackupsOption": "Aucune sauvegarde trouvée",
     "noBackupsTitle": "Aucune sauvegarde disponible",
-    "noBackupsMessage": "Une sauvegarde appara\u00eetra ici apr\u00e8s la premi\u00e8re application ou restauration.",
+    "noBackupsMessage": "Une sauvegarde apparaîtra ici après la première application ou restauration.",
     "chooseTitle": "Choisir une sauvegarde",
-    "chooseMessage": "La s\u00e9lection d\u2019une sauvegarde affiche sa date de cr\u00e9ation et sa taille.",
-    "created": "Cr\u00e9\u00e9e le",
+    "chooseMessage": "La sélection d’une sauvegarde affiche sa date de création et sa taille.",
+    "created": "Créée le",
     "size": "Taille",
-    "optionFormat": "{timestamp} \u2013 {name}"
+    "optionFormat": "{timestamp} – {name}"
   },
   "modal": {
     "title": "Backend inaccessible",
-    "message": "Impossible d\u2019atteindre le service backend. V\u00e9rifiez que le service de mise \u00e0 jour et le proxy nginx fonctionnent.",
-    "note": "L\u2019interface est en pause jusqu\u2019\u00e0 ce qu\u2019une connexion backend soit disponible.",
-    "retry": "R\u00e9essayer la connexion"
+    "message": "Impossible d’atteindre le service backend. Vérifiez que le service de mise à jour et le proxy nginx fonctionnent.",
+    "note": "L’interface est en pause jusqu’à ce qu’une connexion backend soit disponible.",
+    "retry": "Réessayer la connexion"
   },
   "restartModal": {
     "title": "Restart Klipper Manually",
@@ -96,90 +97,100 @@
   },
   "settings": {
     "title": "Configuration de l'Updater",
-    "description": "Choisissez l'URL du d\u00e9p\u00f4t utilis\u00e9e pour les mises \u00e0 jour des macros.",
+    "description": "Choisissez l'URL du dépôt utilisée pour les mises à jour des macros.",
     "repoLabel": "makro_updates_repo",
     "backupDirLabel": "backup_dir",
     "cancel": "Annuler",
     "save": "Enregistrer"
   },
   "bool": {
-    "ready": "Pr\u00eat",
+    "ready": "Prêt",
     "missing": "Absent"
   },
   "fmt": {
     "unknown": "Inconnu"
   },
   "macro": {
-    "modifiedDesc": "Cette macro existe localement et diff\u00e8re de la version en amont.",
-    "newDesc": "Cette macro n\u2019existe pas localement et peut \u00eatre ajout\u00e9e.",
+    "modifiedDesc": "Cette macro existe localement et diffère de la version en amont.",
+    "newDesc": "Cette macro n’existe pas localement et peut être ajoutée.",
+    "selectionHint": "Cochée = installer cette version, décochée = ignorer cette version.",
+    "localModifiedBadge": "Modifiée localement",
     "version": "Version",
     "source": "Source"
   },
   "diff": {
-    "reviewLink": "Voir les diff\u00e9rences",
-    "noLines": "Aucune ligne de diff lisible n\u2019a \u00e9t\u00e9 renvoy\u00e9e."
+    "reviewLink": "Voir les différences",
+    "noLines": "Aucune ligne de diff lisible n’a été renvoyée."
   },
   "warning": {
-    "skipped": "{name} a \u00e9t\u00e9 ignor\u00e9e",
-    "checksumMismatch": "Le contenu t\u00e9l\u00e9charg\u00e9 ne correspond pas \u00e0 la somme de contr\u00f4le du manifeste.",
-    "sourcePrefix": "Source\u00a0: {path}",
+    "skipped": "{name} a été ignorée",
+    "checksumMismatch": "Le contenu téléchargé ne correspond pas à la somme de contrôle du manifeste.",
+    "sourcePrefix": "Source : {path}",
     "unknownReason": "Avertissement inconnu"
   },
   "scan": {
     "initialEmpty": {
-      "title": "Aucun r\u00e9sultat d\u2019analyse",
-      "modifiedMessage": "Lancez une analyse pour voir quelles macros locales diff\u00e8rent de l\u2019amont.",
-      "newMessage": "Lancez une analyse pour voir quelles macros en amont peuvent \u00eatre ajout\u00e9es."
+      "title": "Aucun résultat d’analyse",
+      "modifiedMessage": "Lancez une analyse pour voir quelles macros locales diffèrent de l’amont.",
+      "newMessage": "Lancez une analyse pour voir quelles macros en amont peuvent être ajoutées."
     },
     "noModified": {
-      "title": "Aucune macro modifi\u00e9e trouv\u00e9e",
-      "message": "Vos macros locales correspondent d\u00e9j\u00e0 aux versions en amont v\u00e9rifi\u00e9es."
+      "title": "Aucune macro modifiée trouvée",
+      "message": "Vos macros locales correspondent déjà aux versions en amont vérifiées."
     },
     "noNew": {
-      "title": "Aucune nouvelle macro trouv\u00e9e",
-      "message": "Il n\u2019y a pas de macros en amont \u00e0 ajouter pour le mod\u00e8le d\u00e9tect\u00e9."
+      "title": "Aucune nouvelle macro trouvée",
+      "message": "Il n’y a pas de macros en amont à ajouter pour le modèle détecté."
     },
     "errorEmpty": {
-      "modifiedTitle": "Aucune macro modifi\u00e9e \u00e0 afficher",
-      "newTitle": "Aucune nouvelle macro \u00e0 afficher",
-      "message": "Relancez une analyse une fois l\u2019erreur r\u00e9solue."
+      "modifiedTitle": "Aucune macro modifiée à afficher",
+      "newTitle": "Aucune nouvelle macro à afficher",
+      "message": "Relancez une analyse une fois l’erreur résolue."
     }
   },
   "result": {
     "scanStarted": {
-      "title": "Recherche de mises \u00e0 jour",
+      "title": "Recherche de mises à jour",
       "detail": "Comparaison des macros locales avec le manifeste en amont."
     },
     "scanComplete": {
-      "title": "Analyse termin\u00e9e",
-      "noDiff": "Aucune diff\u00e9rence trouv\u00e9e pour le mod\u00e8le d\u2019imprimante actuel.",
-      "diffSummary": "{modifiedCount} macros modifi\u00e9es et {newCount} nouvelles macros sont pr\u00eates \u00e0 examiner.",
-      "warningsPending": "{warningCount} avertissements doivent \u00eatre trait\u00e9s avant la mise \u00e0 jour de ces macros.",
-      "allReady": "Toutes les modifications renvoy\u00e9es sont pr\u00eates \u00e0 \u00eatre s\u00e9lectionn\u00e9es."
+      "title": "Analyse terminée",
+      "noDiff": "Aucune différence trouvée pour le modèle d’imprimante actuel.",
+      "diffSummary": "{modifiedCount} macros modifiées et {newCount} nouvelles macros sont prêtes à examiner.",
+      "warningsPending": "{warningCount} avertissements doivent être traités avant la mise à jour de ces macros.",
+      "allReady": "Toutes les modifications renvoyées sont prêtes à être sélectionnées."
+    },
+    "resetFull": {
+      "title": "État réinitialisé et analyse complète terminée",
+      "started": "Réinitialisation de l'état local des macros et analyse de toutes les mises à jour.",
+      "confirm": "Réinitialiser l'état local installation/ignoré et lancer une analyse complète ? Cela affichera à nouveau toutes les mises à jour.",
+      "detail": "L'état local installation/ignoré a été réinitialisé. Consultez l'ensemble complet des mises à jour ci-dessous.",
+      "failedDefault": "Le backend n'a pas pu réinitialiser l'état ni lancer une analyse complète."
     },
     "scanFailed": {
-      "title": "Analyse \u00e9chou\u00e9e",
-      "default": "Le backend n\u2019a pas pu terminer l\u2019analyse."
+      "title": "Analyse échouée",
+      "default": "Le backend n’a pas pu terminer l’analyse."
     },
     "scanInvalidated": {
-      "title": "Lancez une nouvelle analyse avant d\u2019appliquer d\u2019autres modifications"
+      "title": "Lancez une nouvelle analyse avant d’appliquer d’autres modifications"
     },
     "applyNoScan": {
       "title": "Aucune analyse active",
-      "detail": "Lancez une nouvelle analyse avant d\u2019appliquer des modifications."
+      "detail": "Lancez une nouvelle analyse avant d’appliquer des modifications."
     },
     "applyNothingSelected": {
-      "title": "Rien de s\u00e9lectionn\u00e9",
-      "detail": "S\u00e9lectionnez au moins une macro avant d\u2019appliquer les modifications."
+      "title": "Rien de sélectionné",
+      "detail": "Sélectionnez au moins une macro avant d’appliquer les modifications."
     },
     "applyFailed": {
-      "title": "Application \u00e9chou\u00e9e",
-      "default": "Le backend a rejet\u00e9 les mises \u00e0 jour s\u00e9lectionn\u00e9es."
+      "title": "Application échouée",
+      "default": "Le backend a rejeté les mises à jour sélectionnées."
     },
     "applySuccess": {
-      "title": "Modifications s\u00e9lectionn\u00e9es appliqu\u00e9es",
-      "macros": "{count} modifications de macros ont \u00e9t\u00e9 \u00e9crites dans macros.cfg.",
-      "backup": "Sauvegarde cr\u00e9\u00e9e \u00e0 {path}."
+      "title": "Modifications sélectionnées appliquées",
+      "macros": "{count} modifications de macros ont été écrites dans macros.cfg.",
+      "skipped": "{count} versions de macros ont été ignorées pour les prochaines vérifications.",
+      "backup": "Sauvegarde créée à {path}."
     },
     "applyRestarted": {
       "title": "Macros updated and Klipper is restarting",
@@ -194,78 +205,78 @@
       "detail": "Your changes were saved. Moonraker could not be reached, so please restart Klipper manually when it is safe."
     },
     "cacheCleanupFailed": {
-      "title": "Nettoyage du cache \u00e9chou\u00e9",
-      "default": "Le backend n\u2019a pas pu terminer le nettoyage du cache."
+      "title": "Nettoyage du cache échoué",
+      "default": "Le backend n’a pas pu terminer le nettoyage du cache."
     },
     "cacheCleanupSuccess": {
-      "title": "Cache temporaire vid\u00e9",
-      "files": "{files} fichiers et {dirs} r\u00e9pertoires supprim\u00e9s.",
-      "bytes": "{freed} lib\u00e9r\u00e9s, {remaining} toujours en cache.",
-      "scans": "{removed} sessions d\u2019analyse obsol\u00e8tes supprim\u00e9es, {remainingScans} encore actives."
+      "title": "Cache temporaire vidé",
+      "files": "{files} fichiers et {dirs} répertoires supprimés.",
+      "bytes": "{freed} libérés, {remaining} toujours en cache.",
+      "scans": "{removed} sessions d’analyse obsolètes supprimées, {remainingScans} encore actives."
     },
     "restoreNoBackup": {
-      "title": "Aucune sauvegarde s\u00e9lectionn\u00e9e",
+      "title": "Aucune sauvegarde sélectionnée",
       "detail": "Choisissez une sauvegarde avant de restaurer."
     },
-    "restoreConfirm": "Restaurer la sauvegarde {name}\u00a0? Le fichier macros.cfg actuel sera sauvegard\u00e9 au pr\u00e9alable.",
+    "restoreConfirm": "Restaurer la sauvegarde {name} ? Le fichier macros.cfg actuel sera sauvegardé au préalable.",
     "restoreFailed": {
-      "title": "Restauration \u00e9chou\u00e9e",
-      "default": "La sauvegarde n\u2019a pas pu \u00eatre restaur\u00e9e."
+      "title": "Restauration échouée",
+      "default": "La sauvegarde n’a pas pu être restaurée."
     },
     "restoreSuccess": {
-      "title": "Sauvegarde restaur\u00e9e",
-      "restored": "{name} a \u00e9t\u00e9 restaur\u00e9 dans macros.cfg.",
-      "safety": "Le fichier macros.cfg actuel a \u00e9t\u00e9 pr\u00e9serv\u00e9 sous {path}.",
-      "noSafety": "Aucun chemin de sauvegarde de s\u00e9curit\u00e9 n\u2019a \u00e9t\u00e9 renvoy\u00e9."
+      "title": "Sauvegarde restaurée",
+      "restored": "{name} a été restauré dans macros.cfg.",
+      "safety": "Le fichier macros.cfg actuel a été préservé sous {path}.",
+      "noSafety": "Aucun chemin de sauvegarde de sécurité n’a été renvoyé."
     },
     "statusRefreshFailed": {
-      "title": "Actualisation du statut \u00e9chou\u00e9e",
-      "default": "Le backend n\u2019a pas renvoy\u00e9 de donn\u00e9es de statut."
+      "title": "Actualisation du statut échouée",
+      "default": "Le backend n’a pas renvoyé de données de statut."
     },
     "backupRefreshFailed": {
-      "title": "Actualisation des sauvegardes \u00e9chou\u00e9e",
+      "title": "Actualisation des sauvegardes échouée",
       "default": "Impossible de charger les sauvegardes."
     },
     "retrying": {
       "title": "Nouvelle tentative de connexion au backend",
-      "detail": "V\u00e9rification de la disponibilit\u00e9 du service\u2026"
+      "detail": "Vérification de la disponibilité du service…"
     },
     "backendRestored": {
-      "title": "Connexion backend r\u00e9tablie",
-      "detail": "L\u2019interface est de nouveau active."
+      "title": "Connexion backend rétablie",
+      "detail": "L’interface est de nouveau active."
     },
     "backendUnreachable": {
       "title": "Backend inaccessible"
     },
     "usingBuiltinDefaults": {
-      "title": "Utilisation des param\u00e8tres de nettoyage int\u00e9gr\u00e9s"
+      "title": "Utilisation des paramètres de nettoyage intégrés"
     },
     "configError": {
-      "default": "Le backend n\u2019a pas pu fournir la configuration de l\u2019application."
+      "default": "Le backend n’a pas pu fournir la configuration de l’application."
     },
     "settingsLoadFailed": {
-      "title": "Impossible de charger les param\u00e8tres",
-      "default": "Le backend n'a pas renvoy\u00e9 les donn\u00e9es de configuration."
+      "title": "Impossible de charger les paramètres",
+      "default": "Le backend n'a pas renvoyé les données de configuration."
     },
     "settingsValidation": {
-      "title": "Param\u00e8tre invalide",
-      "repoRequired": "L'URL du d\u00e9p\u00f4t ne peut pas \u00eatre vide.",
-      "backupDirRequired": "Le r\u00e9pertoire de sauvegarde ne peut pas \u00eatre vide."
+      "title": "Paramètre invalide",
+      "repoRequired": "L'URL du dépôt ne peut pas être vide.",
+      "backupDirRequired": "Le répertoire de sauvegarde ne peut pas être vide."
     },
     "settingsSaveFailed": {
-      "title": "Impossible d'enregistrer les param\u00e8tres",
-      "default": "Le backend a refus\u00e9 la mise \u00e0 jour des param\u00e8tres."
+      "title": "Impossible d'enregistrer les paramètres",
+      "default": "Le backend a refusé la mise à jour des paramètres."
     },
     "settingsSaved": {
-      "title": "Param\u00e8tres enregistr\u00e9s",
-      "detail": "L'URL du d\u00e9p\u00f4t a \u00e9t\u00e9 mise \u00e0 jour et est active imm\u00e9diatement."
+      "title": "Paramètres enregistrés",
+      "detail": "L'URL du dépôt a été mise à jour et est active immédiatement."
     },
     "backendUnavailableFetch": {
-      "message": "Impossible d\u2019atteindre le service backend. V\u00e9rifiez que le service de mise \u00e0 jour et le proxy nginx fonctionnent."
+      "message": "Impossible d’atteindre le service backend. Vérifiez que le service de mise à jour et le proxy nginx fonctionnent."
     },
     "backendGateway": {
-      "message": "Le service backend est inaccessible. V\u00e9rifiez que le service de mise \u00e0 jour fonctionne et est accessible via nginx."
+      "message": "Le service backend est inaccessible. Vérifiez que le service de mise à jour fonctionne et est accessible via nginx."
     },
-    "backendBadResponse": "R\u00e9ponse serveur inattendue (HTTP {status}). V\u00e9rifiez que le proxy nginx est correctement configur\u00e9 et que le service fonctionne."
+    "backendBadResponse": "Réponse serveur inattendue (HTTP {status}). Vérifiez que le proxy nginx est correctement configuré et que le service fonctionne."
   }
 }

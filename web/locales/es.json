@@ -45,6 +45,7 @@
     "kicker": "Acciones",
     "heading": "Flujo de actualización",
     "scan": "Buscar actualizaciones",
+    "resetFull": "Restablecer estado y actualización completa",
     "apply": "Aplicar cambios seleccionados",
     "cleanCache": "Limpiar caché temporal",
     "config": "Configuración",
@@ -112,6 +113,8 @@
   "macro": {
     "modifiedDesc": "Esta macro existe localmente y difiere de la versión del repositorio.",
     "newDesc": "Esta macro no existe localmente y puede añadirse.",
+    "selectionHint": "Marcada = instalar esta versión, desmarcada = omitir esta versión.",
+    "localModifiedBadge": "Modificada localmente",
     "version": "Versión",
     "source": "Fuente"
   },
@@ -157,6 +160,13 @@
       "warningsPending": "{warningCount} avisos deben atenderse antes de actualizar esas macros.",
       "allReady": "Todos los cambios devueltos están listos para seleccionar."
     },
+    "resetFull": {
+      "title": "Estado restablecido y escaneo completo finalizado",
+      "started": "Restableciendo el estado local de macros y escaneando todas las actualizaciones.",
+      "confirm": "¿Restablecer el estado local de instalar/omitir y ejecutar un escaneo completo? Esto volverá a mostrar todas las actualizaciones.",
+      "detail": "Se restableció el estado local de instalar/omitir. Revisa el conjunto completo de actualizaciones abajo.",
+      "failedDefault": "El backend no pudo restablecer el estado ni ejecutar un escaneo completo."
+    },
     "scanFailed": {
       "title": "Análisis fallido",
       "default": "El backend no pudo completar el análisis."
@@ -179,6 +189,7 @@
     "applySuccess": {
       "title": "Cambios seleccionados aplicados",
       "macros": "{count} cambios de macros se escribieron en macros.cfg.",
+      "skipped": "{count} versiones de macros se omitieron para comprobaciones futuras.",
       "backup": "Copia de seguridad creada en {path}."
     },
     "applyRestarted": {

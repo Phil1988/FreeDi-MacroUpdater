@@ -35,6 +35,7 @@ from .config import (
     ensure_update_dialog_macro,
     read_printer_model,
     read_updater_config_values,
+    resolve_config_dir,
     resolve_macro_updater_config_path,
     write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
@@ -61,6 +62,13 @@ class CacheMetadataEntry(TypedDict):
 class ScanCacheEntry(TypedDict):
     created_at: float
     sections: dict[str, str]
+    versions: dict[str, str]
+
+
+class MacroStateEntry(TypedDict):
+    installed_version: str
+    skipped_version: str
+    installed_checksum_sha256: str
 
 
 @dataclass
@@ -431,7 +439,97 @@ class UpdaterService:
         return {
             "created_at": time.time(),
             "sections": sections,
+            "versions": {},
         }
+
+    def _macro_state_path(self) -> Path:
+        if self.paths.macro_state_file is not None:
+            return self.paths.macro_state_file
+        if self.paths.config_dir is not None:
+            return self.paths.config_dir / "macro_state.json"
+        if self.paths.macro_updater_config is not None:
+            return self.paths.macro_updater_config.parent / "macro_state.json"
+        return self.paths.temp_dir.parent / "state" / "macro_state.json"
+
+    @staticmethod
+    def _normalize_macro_state(payload: Any) -> dict[str, MacroStateEntry]:
+        if not isinstance(payload, dict):
+            return {}
+
+        macros = payload.get("macros", {})
+        if not isinstance(macros, dict):
+            return {}
+
+        normalized: dict[str, MacroStateEntry] = {}
+        for macro_name, raw_entry in macros.items():
+            if not isinstance(macro_name, str) or not isinstance(raw_entry, dict):
+                continue
+
+            installed_version = raw_entry.get("installed_version", "")
+            skipped_version = raw_entry.get("skipped_version", "")
+            installed_checksum_sha256 = raw_entry.get("installed_checksum_sha256", "")
+            if not isinstance(installed_version, str):
+                installed_version = ""
+            if not isinstance(skipped_version, str):
+                skipped_version = ""
+            if not isinstance(installed_checksum_sha256, str):
+                installed_checksum_sha256 = ""
+
+            normalized[macro_name] = {
+                "installed_version": installed_version,
+                "skipped_version": skipped_version,
+                "installed_checksum_sha256": installed_checksum_sha256,
+            }
+
+        return normalized
+
+    def _load_macro_state(self) -> dict[str, MacroStateEntry]:
+        state_path = self._macro_state_path()
+        if not state_path.exists():
+            return {}
+
+        try:
+            payload = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+        return self._normalize_macro_state(payload)
+
+    def _save_macro_state(self, state: dict[str, MacroStateEntry]) -> None:
+        state_path = self._macro_state_path()
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "macros": state,
+        }
+        state_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+
+    def reset_macro_state(self) -> None:
+        """Reset persisted macro install/skip/checksum state.
+
+        After reset, the next scan treats all macros as unmanaged by local state and
+        therefore performs a full update check.
+        """
+
+        self._save_macro_state({})
+
+    def reset_state_and_scan(self) -> ScanResult:
+        """Reset local macro state and immediately perform a full scan."""
+
+        self.reset_macro_state()
+        return self.scan()
+
+    @staticmethod
+    def _get_state_versions(
+        state: dict[str, MacroStateEntry],
+        macro_name: str,
+    ) -> tuple[str, str, str]:
+        entry = state.get(macro_name)
+        if not entry:
+            return "", "", ""
+        installed_version = str(entry.get("installed_version", "") or "")
+        skipped_version = str(entry.get("skipped_version", "") or "")
+        installed_checksum_sha256 = str(entry.get("installed_checksum_sha256", "") or "")
+        return installed_version, skipped_version, installed_checksum_sha256
 
     @staticmethod
     def _metadata_matches_manifest(
@@ -440,10 +538,18 @@ class UpdaterService:
     ) -> bool:
         if cached_item is None:
             return False
-        return (
-            cached_item.get("checksum_sha256") == manifest_macro.checksum_sha256
-            and cached_item.get("version") == manifest_macro.version
-        )
+
+        if cached_item.get("version") != manifest_macro.version:
+            return False
+        if cached_item.get("path") != manifest_macro.path:
+            return False
+
+        expected_checksum = (manifest_macro.checksum_sha256 or "").strip().lower()
+        if not expected_checksum:
+            # New manifests may omit checksums; when absent, version+path act as the cache key.
+            return True
+
+        return cached_item.get("checksum_sha256") == manifest_macro.checksum_sha256
 
     def _cached_remote_text(
         self,
@@ -513,6 +619,7 @@ class UpdaterService:
         manifest_macro: ManifestMacro,
         local_entry: Any,
         remote_text: str,
+        is_locally_modified: bool,
         modified: list[dict[str, Any]],
         new_macros: list[dict[str, Any]],
     ) -> None:
@@ -527,7 +634,7 @@ class UpdaterService:
             return
 
         diff = self._macro_diff(manifest_macro.macro_name, local_entry.text, remote_text)
-        if not diff:
+        if not diff and not is_locally_modified:
             return
 
         modified.append(
@@ -536,6 +643,7 @@ class UpdaterService:
                 "version": manifest_macro.version,
                 "path": manifest_macro.path,
                 "diff": diff,
+                "local_modified": is_locally_modified,
             }
         )
 
@@ -701,14 +809,34 @@ class UpdaterService:
         new_macros: list[dict[str, Any]] = []
         warnings: list[dict[str, Any]] = []
         remote_section_cache: dict[str, str] = {}
+        remote_version_cache: dict[str, str] = {}
         download_dir = self.paths.temp_dir / printer_model
         download_dir.mkdir(parents=True, exist_ok=True)
         metadata = self._load_cache_metadata(download_dir)
         refreshed_metadata: dict[str, CacheMetadataEntry] = {}
+        macro_state = self._load_macro_state()
+        macro_state_changed = False
 
         for manifest_macro in iter_manifest_macros(manifest):
             name = manifest_macro.macro_name
             local_entry = local_macros.get(name)
+            installed_version, skipped_version, installed_checksum_sha256 = self._get_state_versions(macro_state, name)
+            target_version = manifest_macro.version
+
+            local_checksum_sha256 = ""
+            is_locally_modified = False
+            if local_entry is not None:
+                local_checksum_sha256 = self._sha256(self._normalize_macro_text(local_entry.text))
+                is_locally_modified = bool(
+                    installed_checksum_sha256
+                    and local_checksum_sha256
+                    and installed_checksum_sha256 != local_checksum_sha256
+                )
+
+            if target_version and installed_version == target_version and not is_locally_modified:
+                continue
+            if target_version and skipped_version == target_version:
+                continue
 
             macro_cache_path = download_dir / f"{name}.json"
             cached_item = metadata.get(name)
@@ -724,24 +852,61 @@ class UpdaterService:
                 continue
 
             remote_text = self._normalize_macro_text(remote_text_raw)
-            remote_section_cache[name] = remote_text
             refreshed_metadata[name] = {
                 "checksum_sha256": manifest_macro.checksum_sha256,
                 "version": manifest_macro.version,
                 "path": manifest_macro.path,
             }
 
+            if local_entry is not None:
+                diff = self._macro_diff(name, local_entry.text, remote_text)
+                if not diff and not is_locally_modified:
+                    current = macro_state.get(
+                        name,
+                        {
+                            "installed_version": "",
+                            "skipped_version": "",
+                            "installed_checksum_sha256": "",
+                        },
+                    )
+                    installed_current = str(current.get("installed_version", "") or "")
+                    skipped_current = str(current.get("skipped_version", "") or "")
+                    checksum_current = str(current.get("installed_checksum_sha256", "") or "")
+                    remote_checksum = self._sha256(remote_text)
+                    if (
+                        installed_current != manifest_macro.version
+                        or skipped_current
+                        or checksum_current != remote_checksum
+                    ):
+                        macro_state[name] = {
+                            "installed_version": manifest_macro.version,
+                            "skipped_version": "",
+                            "installed_checksum_sha256": remote_checksum,
+                        }
+                        macro_state_changed = True
+                    continue
+
+            remote_section_cache[name] = remote_text
+            remote_version_cache[name] = manifest_macro.version
+
             self._append_scan_entry(
                 manifest_macro,
                 local_entry,
                 remote_text,
+                is_locally_modified,
                 modified,
                 new_macros,
             )
 
         self._save_cache_metadata(download_dir, refreshed_metadata)
+        if macro_state_changed:
+            self._save_macro_state(macro_state)
         scan_id = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
-        self._scan_cache[scan_id] = self._build_scan_cache_entry(remote_section_cache)
+        self._scan_cache[scan_id] = {
+            "created_at": time.time(),
+            "sections": remote_section_cache,
+            "versions": remote_version_cache,
+        }
         return ScanResult(
             scan_id=scan_id,
             printer_model=printer_model,
@@ -765,51 +930,133 @@ class UpdaterService:
             for item in updates
             if item.get("action") in {"update", "add"} and item.get("name")
         }
-        if not selected_names:
-            return {"applied": 0, "backup": None}
+        selected_skips = {
+            item["name"]
+            for item in updates
+            if item.get("action") == "skip" and item.get("name")
+        }
+        if not selected_names and not selected_skips:
+            return {"applied": 0, "skipped": 0, "backup": None}
+
+        backup_path: str | None = None
+        applied_count = 0
+        skipped_count = 0
         try:
-            original_content = self.paths.macros_cfg.read_text(encoding="utf-8")
-            current_macros = parse_macros_from_cfg(original_content)
-            lines = original_content.splitlines(keepends=True)
+            if selected_names:
+                original_content = self.paths.macros_cfg.read_text(encoding="utf-8")
+                current_macros = parse_macros_from_cfg(original_content)
+                lines = original_content.splitlines(keepends=True)
 
-            remote_cache = self._scan_cache[scan_id]["sections"]
-            replacements: list[tuple[int, int, str]] = []
-            appends: list[str] = []
+                remote_cache = self._scan_cache[scan_id]["sections"]
+                replacements: list[tuple[int, int, str]] = []
+                appends: list[str] = []
 
-            for name in selected_names:
-                remote_text = remote_cache.get(name)
-                if not remote_text:
+                for name in selected_names:
+                    remote_text = remote_cache.get(name)
+                    if not remote_text:
+                        continue
+
+                    local_section = current_macros.get(name)
+                    if local_section is None:
+                        appends.append(
+                            remote_text if remote_text.endswith("\n") else f"{remote_text}\n"
+                        )
+                    else:
+                        preserved = self._merge_remote_with_local_comments(
+                            local_section.text,
+                            remote_text,
+                        )
+                        replacements.append(
+                            (local_section.start_line, local_section.end_line, preserved)
+                        )
+
+                replacements.sort(key=lambda item: item[0], reverse=True)
+                for start, end, replacement_text in replacements:
+                    replacement_lines = replacement_text.splitlines(keepends=True)
+                    if replacement_lines and not replacement_lines[-1].endswith("\n"):
+                        replacement_lines[-1] += "\n"
+                    lines[start : end + 1] = replacement_lines
+
+                merged = "".join(lines)
+                if appends:
+                    appended_text = "\n".join(text.strip("\n") for text in appends)
+                    merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
+                merged = self._ensure_blank_line_between_macros(merged)
+
+                backup_path = self._create_backup(original_content)
+                self._atomic_write(self.paths.macros_cfg, merged)
+                applied_count = len(replacements) + len(appends)
+
+            state = self._load_macro_state()
+            version_cache = self._scan_cache[scan_id].get("versions", {})
+            for item in updates:
+                name = item.get("name")
+                action = item.get("action")
+                if not isinstance(name, str) or not name:
+                    continue
+                if action not in {"update", "add", "skip"}:
                     continue
 
-                local_section = current_macros.get(name)
-                if local_section is None:
-                    appends.append(
-                        remote_text if remote_text.endswith("\n") else f"{remote_text}\n"
-                    )
+                target_version = version_cache.get(name, "")
+                if not target_version:
+                    continue
+
+                current = state.get(
+                    name,
+                    {
+                        "installed_version": "",
+                        "skipped_version": "",
+                        "installed_checksum_sha256": "",
+                    },
+                )
+                installed_version = str(current.get("installed_version", "") or "")
+                skipped_version = str(current.get("skipped_version", "") or "")
+                installed_checksum = str(current.get("installed_checksum_sha256", "") or "")
+
+                if action in {"update", "add"}:
+                    state[name] = {
+                        "installed_version": target_version,
+                        "skipped_version": "" if skipped_version == target_version else skipped_version,
+                        "installed_checksum_sha256": installed_checksum,
+                    }
                 else:
-                    preserved = self._merge_remote_with_local_comments(
-                        local_section.text,
-                        remote_text,
+                    if installed_version != target_version:
+                        state[name] = {
+                            "installed_version": installed_version,
+                            "skipped_version": target_version,
+                            "installed_checksum_sha256": installed_checksum,
+                        }
+                        skipped_count += 1
+
+            if selected_names:
+                updated_content = self.paths.macros_cfg.read_text(encoding="utf-8")
+                updated_macros = parse_macros_from_cfg(updated_content)
+                for name in selected_names:
+                    target_version = version_cache.get(name, "")
+                    if not target_version:
+                        continue
+                    section = updated_macros.get(name)
+                    if section is None:
+                        continue
+
+                    normalized_text = self._normalize_macro_text(section.text)
+                    checksum = self._sha256(normalized_text)
+                    current = state.get(
+                        name,
+                        {
+                            "installed_version": "",
+                            "skipped_version": "",
+                            "installed_checksum_sha256": "",
+                        },
                     )
-                    replacements.append(
-                        (local_section.start_line, local_section.end_line, preserved)
-                    )
+                    skipped_version = str(current.get("skipped_version", "") or "")
+                    state[name] = {
+                        "installed_version": target_version,
+                        "skipped_version": "" if skipped_version == target_version else skipped_version,
+                        "installed_checksum_sha256": checksum,
+                    }
 
-            replacements.sort(key=lambda item: item[0], reverse=True)
-            for start, end, replacement_text in replacements:
-                replacement_lines = replacement_text.splitlines(keepends=True)
-                if replacement_lines and not replacement_lines[-1].endswith("\n"):
-                    replacement_lines[-1] += "\n"
-                lines[start : end + 1] = replacement_lines
-
-            merged = "".join(lines)
-            if appends:
-                appended_text = "\n".join(text.strip("\n") for text in appends)
-                merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
-            merged = self._ensure_blank_line_between_macros(merged)
-
-            backup_path = self._create_backup(original_content)
-            self._atomic_write(self.paths.macros_cfg, merged)
+            self._save_macro_state(state)
         except OSError as exc:
             raise ValueError(f"Failed to apply updates due to file system error: {exc}") from exc
 
@@ -818,7 +1065,8 @@ class UpdaterService:
         self.update_navi_json()
 
         return {
-            "applied": len(replacements) + len(appends),
+            "applied": applied_count,
+            "skipped": skipped_count,
             "backup": backup_path,
         }
 

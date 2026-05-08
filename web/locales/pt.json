@@ -45,6 +45,7 @@
     "kicker": "Ações",
     "heading": "Fluxo de atualização",
     "scan": "Procurar atualizações",
+    "resetFull": "Repor estado e atualização completa",
     "apply": "Aplicar alterações selecionadas",
     "cleanCache": "Limpar cache temporário",
     "config": "Configuração",
@@ -112,6 +113,8 @@
   "macro": {
     "modifiedDesc": "Esta macro existe localmente e é diferente da versão upstream.",
     "newDesc": "Esta macro não existe localmente e pode ser adicionada.",
+    "selectionHint": "Marcada = instalar esta versão, desmarcada = ignorar esta versão.",
+    "localModifiedBadge": "Modificada localmente",
     "version": "Versão",
     "source": "Fonte"
   },
@@ -157,6 +160,13 @@
       "warningsPending": "{warningCount} avisos precisam de atenção antes de essas macros poderem ser atualizadas.",
       "allReady": "Todas as alterações devolvidas estão prontas para seleção."
     },
+    "resetFull": {
+      "title": "Estado reposto e varrimento completo concluído",
+      "started": "A repor o estado local das macros e a verificar todas as atualizações.",
+      "confirm": "Repor o estado local de instalar/ignorar e executar uma análise completa? Isto voltará a mostrar todas as atualizações.",
+      "detail": "O estado local de instalar/ignorar foi reposto. Reveja abaixo o conjunto completo de atualizações.",
+      "failedDefault": "O backend não conseguiu repor o estado e executar um varrimento completo."
+    },
     "scanFailed": {
       "title": "Análise falhada",
       "default": "O backend não conseguiu concluir a análise."
@@ -179,6 +189,7 @@
     "applySuccess": {
       "title": "Alterações selecionadas aplicadas",
       "macros": "{count} alterações de macros foram escritas em macros.cfg.",
+      "skipped": "{count} versões de macros foram ignoradas para verificações futuras.",
       "backup": "Backup criado em {path}."
     },
     "applyRestarted": {

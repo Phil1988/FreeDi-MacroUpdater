@@ -45,6 +45,7 @@
     "kicker": "Actions",
     "heading": "Update Workflow",
     "scan": "Scan For Updates",
+    "resetFull": "Reset State & Full Update",
     "apply": "Apply Selected Changes",
     "cleanCache": "Clean Temporary Cache",
     "config": "Config",
@@ -112,12 +113,14 @@
   "macro": {
     "modifiedDesc": "This macro exists locally and differs from the upstream version.",
     "newDesc": "This macro does not exist locally and can be added.",
+    "selectionHint": "Checked = install this version, unchecked = skip this version.",
+    "localModifiedBadge": "Locally modified",
     "version": "Version",
     "source": "Source"
   },
   "diff": {
     "reviewLink": "Review differences",
-    "noLines": "No readable diff lines were returned."
+    "noLines": "No textual diff was found. This is likely a version-only update."
   },
   "warning": {
     "skipped": "{name} was skipped",
@@ -157,6 +160,13 @@
       "warningsPending": "{warningCount} warnings need attention before those macros can be updated.",
       "allReady": "All returned changes are ready for selection."
     },
+    "resetFull": {
+      "title": "State reset and full scan complete",
+      "started": "Resetting local macro state and scanning all updates.",
+      "confirm": "Reset local install/skip state and run a full scan? This will show all updates again.",
+      "detail": "Local install/skip state was reset. Review the full update set below.",
+      "failedDefault": "The backend could not reset state and run a full scan."
+    },
     "scanFailed": {
       "title": "Scan failed",
       "default": "The backend could not complete the scan."
@@ -179,6 +189,7 @@
     "applySuccess": {
       "title": "Selected changes applied",
       "macros": "{count} macro changes were written to macros.cfg.",
+      "skipped": "{count} macro versions were skipped for future checks.",
       "backup": "Backup created at {path}."
     },
     "applyRestarted": {

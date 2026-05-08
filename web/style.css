@@ -474,6 +474,22 @@ select {
   color: var(--muted);
 }
 
+.macro-badge {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.macro-badge-local {
+  color: #8a4b00;
+  background: #fff2d8;
+  border: 1px solid #f0c588;
+}
+
 .diff-details {
   margin-top: 0.9rem;
 }
