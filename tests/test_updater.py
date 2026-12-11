@@ -1216,6 +1216,43 @@ class UpdaterTests(unittest.TestCase):
                 "  PAUSE\n",
             )
 
+    def test_apply_writes_only_macros_cfg_and_its_backup(self):
+        """Includes (Happy Hare's mmu/ files, printer.cfg) are never written.
+
+        Happy Hare's own config comes with FreeDi releases only; an update through this tool
+        must not reach it even when macros.cfg includes it. (The Mainsail link .theme/navi.json
+        is no Klipper config and not part of this check.)
+        """
+
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            service, macros_cfg = self._service_with(
+                temp,
+                "[include mmu/base/*.cfg]\n"
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+            )
+            cfg_dir = macros_cfg.parent
+            (cfg_dir / "mmu" / "base").mkdir(parents=True)
+            mmu_cfg = cfg_dir / "mmu" / "base" / "mmu_macro_vars.cfg"
+            mmu_cfg.write_text("[gcode_macro PRINT_START]\ngcode:\n  MMU\n", encoding="utf-8")
+            printer_cfg = cfg_dir / "printer.cfg"
+            printer_cfg.write_text("[include macros.cfg]\n", encoding="utf-8")
+            before = {p: p.read_bytes() for p in cfg_dir.rglob("*.cfg")}
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {"PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M400\n"},
+                "versions": {"PRINT_START": "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": "PRINT_START", "action": "update"}])
+
+            after = {p: p.read_bytes() for p in cfg_dir.rglob("*.cfg")}
+            changed = {p for p in after if before.get(p) != after[p]}
+            self.assertEqual(changed, {macros_cfg})
+            self.assertIn("[include mmu/base/*.cfg]", macros_cfg.read_text(encoding="utf-8"))
+
     def test_apply_updates_file_and_creates_backup(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
