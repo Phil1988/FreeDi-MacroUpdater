@@ -48,6 +48,22 @@ class GitSourceTests(unittest.TestCase):
             with self.assertRaises(SourceError):
                 fetch_manifest("q1_pro", "https://github.com/acme/repo")
 
+    def test_fetch_manifest_reads_previous_checksums(self):
+        manifest_payload = (
+            '{"macros": ['
+            '{"macro_name": "A", "file": "freedi/q1_pro/A.macro", "previous_checksums": ["AB"]},'
+            '{"macro_name": "B", "file": "freedi/q1_pro/B.macro", "previous_checksums": []},'
+            '{"macro_name": "C", "file": "freedi/q1_pro/C.macro"}'
+            ']}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            manifest = fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+        self.assertEqual(
+            [m.previous_checksums for m in manifest.macros], [("ab",), (), None]
+        )
+
     def test_fetch_manifest_accepts_legacy_path_key(self):
         manifest_payload = (
             '{"macros": ['

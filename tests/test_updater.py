@@ -756,6 +756,66 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(scan.modified[0]["name"], "PRINT_START")
             self.assertTrue(scan.modified[0]["local_modified"])
 
+    def _scan_once(
+        self, local_section: str, remote_section: str, previous: tuple[str, ...] | None
+    ) -> ScanResult:
+        with tempfile.TemporaryDirectory() as td:
+            service, _ = self._service_with(Path(td), local_section)
+            checksum = service._sha256(service._normalize_macro_text(remote_section))
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.macro",
+                        version="2027-01-05",
+                        checksum_sha256=checksum,
+                        previous_checksums=previous,
+                    )
+                ]
+            )
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json",
+                return_value={"section_text": remote_section},
+            ):
+                return service.scan()
+
+    def test_scan_without_state_reports_own_edit_as_local_modified(self):
+        old = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        new = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  BED_MESH_CALIBRATE\n"
+        old_checksum = UpdaterService._sha256(UpdaterService._normalize_macro_text(old))
+
+        scan = self._scan_once(own, new, (old_checksum,))
+
+        self.assertEqual(len(scan.modified), 1)
+        self.assertTrue(scan.modified[0]["local_modified"])
+
+    def test_scan_without_state_offers_old_official_text_as_plain_update(self):
+        old = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+        new = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  BED_MESH_CALIBRATE\n"
+        old_checksum = UpdaterService._sha256(UpdaterService._normalize_macro_text(old))
+
+        scan = self._scan_once(old, new, (old_checksum,))
+
+        self.assertEqual(len(scan.modified), 1)
+        self.assertFalse(scan.modified[0]["local_modified"])
+
+    def test_scan_with_empty_official_list_still_detects_own_edit(self):
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        shipped = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+
+        scan = self._scan_once(own, shipped, ())
+
+        self.assertTrue(scan.modified[0]["local_modified"])
+
+    def test_scan_with_manifest_without_official_list_keeps_old_behaviour(self):
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        shipped = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+
+        scan = self._scan_once(own, shipped, None)
+
+        self.assertFalse(scan.modified[0]["local_modified"])
+
     def test_scan_marks_comment_only_local_edits_as_local_modified(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)

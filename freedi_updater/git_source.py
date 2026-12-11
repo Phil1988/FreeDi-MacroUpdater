@@ -41,6 +41,8 @@ class ManifestMacro:
     source_file: str = ""
     category: str = ""
     kind: str = GCODE_MACRO
+    # None: the manifest does not list earlier official texts (older manifests)
+    previous_checksums: tuple[str, ...] | None = None
 
     @property
     def key(self) -> str:
@@ -167,6 +169,11 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
         kind = entry.get("type", GCODE_MACRO)
         if kind not in (GCODE_MACRO, DELAYED_GCODE):
             raise SourceError(f"Invalid type at index {idx}")
+        previous = entry.get("previous_checksums")
+        if previous is not None and (
+            not isinstance(previous, list) or not all(isinstance(c, str) for c in previous)
+        ):
+            raise SourceError(f"Invalid previous_checksums at index {idx}")
 
         macros.append(
             ManifestMacro(
@@ -177,6 +184,9 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
                 source_file=str(entry.get("source_file", "")),
                 category=str(entry.get("category", "")),
                 kind=kind,
+                previous_checksums=(
+                    None if previous is None else tuple(c.strip().lower() for c in previous)
+                ),
             )
         )
 

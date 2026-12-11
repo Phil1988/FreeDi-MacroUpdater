@@ -608,6 +608,24 @@ class UpdaterService:
         return self._fetch_and_cache_remote_text(manifest_macro, macro_cache_path)
 
     @staticmethod
+    def _differs_from_official(manifest_macro: ManifestMacro, local_checksum: str) -> bool:
+        """Whether the local text is none of the texts the repository ever shipped.
+
+        Without an installed checksum in `macro_state.json` (a fresh printer, or one that never
+        applied through the updater) a local edit used to look like an ordinary update and was
+        replaced without the "locally modified" warning. The manifest lists the current and all
+        earlier official checksums of a macro; a local text matching none of them is the user's
+        own. Manifests without the field `previous_checksums` keep the old behaviour, because
+        without the list every outdated official text would be reported as the user's own; an
+        empty list is valid (a macro that never changed).
+        """
+
+        current = (manifest_macro.checksum_sha256 or "").strip().lower()
+        if not current or manifest_macro.previous_checksums is None:
+            return False
+        return local_checksum not in {current, *manifest_macro.previous_checksums}
+
+    @staticmethod
     def _warning_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
         return {
             "name": manifest_macro.key,
@@ -843,11 +861,12 @@ class UpdaterService:
             is_locally_modified = False
             if local_entry is not None:
                 local_checksum_sha256 = self._sha256(self._normalize_macro_text(local_entry.text))
-                is_locally_modified = bool(
-                    installed_checksum_sha256
-                    and local_checksum_sha256
-                    and installed_checksum_sha256 != local_checksum_sha256
-                )
+                if installed_checksum_sha256:
+                    is_locally_modified = installed_checksum_sha256 != local_checksum_sha256
+                else:
+                    is_locally_modified = self._differs_from_official(
+                        manifest_macro, local_checksum_sha256
+                    )
 
             if target_version and installed_version == target_version and not is_locally_modified:
                 continue
