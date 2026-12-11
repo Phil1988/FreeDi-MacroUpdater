@@ -7,6 +7,7 @@ import unittest
 import urllib.error
 from unittest.mock import MagicMock, patch
 
+from freedi_updater import server
 from freedi_updater.server import app
 from freedi_updater.updater import ScanResult
 
@@ -558,6 +559,16 @@ class ServerTests(unittest.TestCase):
         decoded = json.loads(body.decode("utf-8"))
         self.assertEqual(status["code"], "500 Internal Server Error")
         self.assertEqual(decoded["error"], "internal server error")
+
+
+    def test_run_serves_only_on_localhost_by_default(self):
+        with patch("freedi_updater.server._perform_startup_scan"), patch(
+            "freedi_updater.server.make_server"
+        ) as make:
+            make.return_value.__enter__.return_value.serve_forever.return_value = None
+            server.run()
+
+        self.assertEqual(make.call_args.args[0], "127.0.0.1")
 
 
 if __name__ == "__main__":

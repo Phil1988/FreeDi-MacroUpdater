@@ -32,7 +32,6 @@ from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
     ensure_macro_updater_config_dir,
-    ensure_update_dialog_macro,
     parse_freedi_version,
     read_freedi_version,
     read_printer_model,
@@ -94,12 +93,11 @@ class UpdaterService:
         self._updates_available = False
 
     def _resolve_updater_settings(self) -> tuple[str, Path]:
+        # freedi.cfg is only read. FreeDi owns that file and rewrites it (wizard, settings on
+        # the display); a second writer appending UPDATE_DIALOG there raced with FreeDi and left
+        # a macro in a file that is not meant for macros. FreeDi shows available macro updates
+        # on its own Updates page.
         fallback_backup_dir = self.paths.backup_dir
-        try:
-            ensure_update_dialog_macro(self.paths.freedi_cfg)
-        except OSError as exc:
-            logger.warning("Could not ensure UPDATE_DIALOG macro: %s", exc)
-
         try:
             config_path = resolve_macro_updater_config_path(self.paths)
             # Ensure the config directory exists first, before attempting file operations

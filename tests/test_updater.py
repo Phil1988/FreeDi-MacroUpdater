@@ -134,7 +134,7 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(service.status()["makro_updates_repo"], DEFAULT_MAKRO_UPDATES_REPO)
             self.assertNotIn("makro_updates_repo:", freedi_cfg.read_text(encoding="utf-8"))
 
-    def test_service_appends_update_dialog_macro_on_init_when_missing(self):
+    def test_service_leaves_freedi_cfg_untouched_on_init(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
             cfg_dir = temp / "config"
@@ -152,7 +152,8 @@ class UpdaterTests(unittest.TestCase):
             )
 
             content = freedi_cfg.read_text(encoding="utf-8")
-            self.assertTrue(content.endswith(DEFAULT_UPDATE_DIALOG_MACRO))
+            self.assertEqual(content, "[freedi]\nprinter_model: q1_pro\n")
+            self.assertNotIn(DEFAULT_UPDATE_DIALOG_MACRO, content)
 
     def test_scan_uses_configured_makro_updates_repo(self):
         with tempfile.TemporaryDirectory() as td:
