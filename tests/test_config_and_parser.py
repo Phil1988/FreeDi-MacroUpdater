@@ -21,7 +21,7 @@ from freedi_updater.config import (
     write_backup_dir_to_updater_config,
     write_makro_updates_repo_to_updater_config,
 )
-from freedi_updater.macro_parser import parse_macros_from_cfg
+from freedi_updater.macro_parser import macro_key, parse_macros_from_cfg
 
 
 class ConfigAndParserTests(unittest.TestCase):
@@ -233,6 +233,68 @@ class ConfigAndParserTests(unittest.TestCase):
         parsed = parse_macros_from_cfg(content)
         self.assertNotIn("temperature_sensor", parsed["PRINT_START"].text)
         self.assertIn("[gcode_macro PRINT_START]", parsed["PRINT_START"].text)
+
+    def test_parse_comment_above_macro_belongs_to_that_macro(self):
+        content = (
+            "[gcode_macro M0]\n"
+            "gcode:\n"
+            "  PAUSE\n"
+            "\n"
+            "# Pause SD print\n"
+            "[gcode_macro M25]\n"
+            "gcode:\n"
+            "  PAUSE\n"
+        )
+        parsed = parse_macros_from_cfg(content)
+        self.assertEqual(parsed["M0"].text, "[gcode_macro M0]\ngcode:\n  PAUSE\n")
+        self.assertTrue(parsed["M25"].text.startswith("# Pause SD print\n[gcode_macro M25]"))
+        self.assertEqual(parsed["M25"].start_line, 4)
+
+    def test_parse_banner_stays_outside_of_the_macro(self):
+        content = (
+            "[gcode_macro M0]\n"
+            "gcode:\n"
+            "  PAUSE\n"
+            "\n"
+            "########################################\n"
+            "# Sound Macros\n"
+            "########################################\n"
+            "# Beep once\n"
+            "[gcode_macro BEEP]\n"
+            "gcode:\n"
+            "  M300\n"
+        )
+        parsed = parse_macros_from_cfg(content)
+        self.assertEqual(parsed["BEEP"].text, "# Beep once\n[gcode_macro BEEP]\ngcode:\n  M300\n")
+        self.assertNotIn("Sound Macros", parsed["M0"].text)
+
+    def test_parse_delayed_gcode_as_its_own_kind(self):
+        content = (
+            "[gcode_macro LOOP]\n"
+            "gcode:\n"
+            "  M117 macro\n"
+            "[delayed_gcode LOOP]\n"
+            "initial_duration: 1\n"
+            "gcode:\n"
+            "  LOOP\n"
+        )
+        parsed = parse_macros_from_cfg(content)
+        delayed = parsed[macro_key("delayed_gcode", "LOOP")]
+        self.assertEqual(delayed.kind, "delayed_gcode")
+        self.assertEqual(delayed.name, "LOOP")
+        self.assertIn("initial_duration", delayed.text)
+        self.assertNotIn("initial_duration", parsed["LOOP"].text)
+
+    def test_parse_indented_comment_stays_in_the_body(self):
+        content = (
+            "[gcode_macro A]\n"
+            "gcode:\n"
+            "    # keep me\n"
+            "[gcode_macro B]\n"
+            "gcode:\n"
+        )
+        parsed = parse_macros_from_cfg(content)
+        self.assertIn("# keep me", parsed["A"].text)
 
 
 if __name__ == "__main__":

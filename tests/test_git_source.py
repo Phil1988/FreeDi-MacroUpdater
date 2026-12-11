@@ -23,6 +23,31 @@ class GitSourceTests(unittest.TestCase):
         self.assertEqual(manifest.macros[0].macro_name, "BEEP")
         self.assertEqual(manifest.macros[0].path, "freedi/q1_pro/BEEP.macro")
 
+    def test_fetch_manifest_reads_the_macro_type(self):
+        manifest_payload = (
+            '{"macros": ['
+            '{"macro_name": "LOOP", "type": "delayed_gcode", "file": "freedi/q1_pro/LOOP.macro"},'
+            '{"macro_name": "BEEP", "file": "freedi/q1_pro/BEEP.macro"}'
+            ']}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            manifest = fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+        self.assertEqual(manifest.macros[0].kind, "delayed_gcode")
+        self.assertEqual(manifest.macros[0].key, "delayed_gcode LOOP")
+        self.assertEqual(manifest.macros[1].kind, "gcode_macro")
+        self.assertEqual(manifest.macros[1].key, "BEEP")
+
+    def test_fetch_manifest_rejects_an_unknown_type(self):
+        manifest_payload = (
+            '{"macros": [{"macro_name": "X", "type": "printer", "file": "freedi/q1_pro/X.macro"}]}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            with self.assertRaises(SourceError):
+                fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
     def test_fetch_manifest_accepts_legacy_path_key(self):
         manifest_payload = (
             '{"macros": ['

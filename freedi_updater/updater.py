@@ -276,6 +276,10 @@ class UpdaterService:
     def _is_comment_line(line: str) -> bool:
         return line.lstrip().startswith("#")
 
+    @staticmethod
+    def _is_top_level_comment(line: str) -> bool:
+        return line.startswith("#")
+
     @classmethod
     def _normalize_without_comments(cls, text: str) -> str:
         lines = text.replace("\r\n", "\n").split("\n")
@@ -313,10 +317,18 @@ class UpdaterService:
     @staticmethod
     def _is_macro_header_line(line: str) -> bool:
         stripped = line.strip().lower()
-        return stripped.startswith("[gcode_macro ") and stripped.endswith("]")
+        return (
+            stripped.startswith("[gcode_macro ") or stripped.startswith("[delayed_gcode ")
+        ) and stripped.endswith("]")
 
     @classmethod
     def _ensure_blank_line_between_macros(cls, text: str) -> str:
+        """Put a blank line before each macro after the first, above its comment block.
+
+        The comment lines directly above a header belong to the macro (`macro_parser`), so the
+        blank line goes above them, never between them and the header.
+        """
+
         lines = text.splitlines(keepends=True)
         if not lines:
             return text
@@ -325,8 +337,11 @@ class UpdaterService:
         seen_macro = False
         for line in lines:
             if cls._is_macro_header_line(line):
-                if seen_macro and result and result[-1].strip() != "":
-                    result.append("\n")
+                block = len(result)
+                while block > 0 and cls._is_top_level_comment(result[block - 1]):
+                    block -= 1
+                if seen_macro and block > 0 and result[block - 1].strip() != "":
+                    result.insert(block, "\n")
                 seen_macro = True
             result.append(line)
 
@@ -595,7 +610,7 @@ class UpdaterService:
     @staticmethod
     def _warning_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
         return {
-            "name": manifest_macro.macro_name,
+            "name": manifest_macro.key,
             "path": manifest_macro.path,
             "reason": "checksum_mismatch",
         }
@@ -625,20 +640,20 @@ class UpdaterService:
         if local_entry is None:
             new_macros.append(
                 {
-                    "name": manifest_macro.macro_name,
+                    "name": manifest_macro.key,
                     "version": manifest_macro.version,
                     "path": manifest_macro.path,
                 }
             )
             return
 
-        diff = self._macro_diff(manifest_macro.macro_name, local_entry.text, remote_text)
+        diff = self._macro_diff(manifest_macro.key, local_entry.text, remote_text)
         if not diff and not is_locally_modified:
             return
 
         modified.append(
             {
-                "name": manifest_macro.macro_name,
+                "name": manifest_macro.key,
                 "version": manifest_macro.version,
                 "path": manifest_macro.path,
                 "diff": diff,
@@ -817,7 +832,7 @@ class UpdaterService:
         macro_state_changed = False
 
         for manifest_macro in iter_manifest_macros(manifest):
-            name = manifest_macro.macro_name
+            name = manifest_macro.key
             local_entry = local_macros.get(name)
             installed_version, skipped_version, installed_checksum_sha256 = (
                 self._get_state_versions(macro_state, name)

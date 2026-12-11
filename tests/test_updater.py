@@ -1024,6 +1024,82 @@ class UpdaterTests(unittest.TestCase):
             )
             self.assertIn("M117 Updated\n\n[gcode_macro PRINT_END]", updated)
 
+    def _service_with(self, temp: Path, content: str) -> tuple[UpdaterService, Path]:
+        cfg_dir = temp / "config"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "freedi.cfg").write_text("printer_model: q1_pro\n", encoding="utf-8")
+        macros_cfg = cfg_dir / "macros.cfg"
+        macros_cfg.write_text(content, encoding="utf-8")
+        service = UpdaterService(
+            RuntimePaths(
+                freedi_cfg=cfg_dir / "freedi.cfg",
+                macros_cfg=macros_cfg,
+                backup_dir=temp / "backups",
+                temp_dir=temp / "tmp",
+            )
+        )
+        return service, macros_cfg
+
+    def test_apply_replaces_delayed_gcode_in_place_instead_of_appending_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            service, macros_cfg = self._service_with(
+                Path(td),
+                "[delayed_gcode LOOP]\n"
+                "initial_duration: 1\n"
+                "gcode:\n"
+                "  M117 old\n",
+            )
+            key = "delayed_gcode LOOP"
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {
+                    key: "[delayed_gcode LOOP]\ninitial_duration: 1\ngcode:\n  M117 new\n"
+                },
+                "versions": {key: "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": key, "action": "update"}])
+
+            updated = macros_cfg.read_text(encoding="utf-8")
+            self.assertEqual(updated.count("[delayed_gcode LOOP]"), 1)
+            self.assertIn("M117 new", updated)
+            self.assertNotIn("M117 old", updated)
+
+    def test_apply_moves_the_comment_with_its_own_macro(self):
+        with tempfile.TemporaryDirectory() as td:
+            service, macros_cfg = self._service_with(
+                Path(td),
+                "# Unconditional stop\n"
+                "[gcode_macro M0]\n"
+                "gcode:\n"
+                "  PAUSE\n"
+                "\n"
+                "# Pause SD print\n"
+                "[gcode_macro M25]\n"
+                "gcode:\n"
+                "  PAUSE\n",
+            )
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {"M0": "# Unconditional stop\n[gcode_macro M0]\ngcode:\n  M400\n"},
+                "versions": {"M0": "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": "M0", "action": "update"}])
+
+            self.assertEqual(
+                macros_cfg.read_text(encoding="utf-8"),
+                "# Unconditional stop\n"
+                "[gcode_macro M0]\n"
+                "gcode:\n"
+                "  M400\n"
+                "\n"
+                "# Pause SD print\n"
+                "[gcode_macro M25]\n"
+                "gcode:\n"
+                "  PAUSE\n",
+            )
+
     def test_apply_updates_file_and_creates_backup(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
