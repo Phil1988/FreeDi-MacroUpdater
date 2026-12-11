@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} wurde übersprungen",
     "checksumMismatch": "Der heruntergeladene Inhalt stimmte nicht mit der Manifest-Prüfsumme überein.",
+    "needsFreedi": "Braucht FreeDi {version} oder neuer. Aktualisiere zuerst FreeDi.",
     "sourcePrefix": "Quelle: {path}",
     "unknownReason": "Unbekannte Warnung"
   },

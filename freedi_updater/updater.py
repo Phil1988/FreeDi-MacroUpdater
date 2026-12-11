@@ -33,6 +33,8 @@ from .config import (
     RuntimePaths,
     ensure_macro_updater_config_dir,
     ensure_update_dialog_macro,
+    parse_freedi_version,
+    read_freedi_version,
     read_printer_model,
     read_updater_config_values,
     resolve_macro_updater_config_path,
@@ -626,6 +628,34 @@ class UpdaterService:
         return local_checksum not in {current, *manifest_macro.previous_checksums}
 
     @staticmethod
+    def _needs_newer_freedi(
+        manifest_macro: ManifestMacro, freedi_version: tuple[int, ...] | None
+    ) -> bool:
+        """Whether the macro's current text needs a newer FreeDi than the installed one.
+
+        A macro may call code that only exists from a FreeDi version on (the Happy Hare hooks
+        of `PRINT_START` need FreeDi v3.00), so offering it to an older FreeDi would break
+        printing. A printer without a VERSION file (FreeDi v2) is older than any `min_freedi`;
+        an unreadable `min_freedi` is held back too, because guessing could break the printer.
+        """
+
+        if not manifest_macro.min_freedi:
+            return False
+        needed = parse_freedi_version(manifest_macro.min_freedi)
+        if needed is None or freedi_version is None:
+            return True
+        return freedi_version < needed
+
+    @staticmethod
+    def _needs_freedi_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
+        return {
+            "name": manifest_macro.key,
+            "path": manifest_macro.path,
+            "reason": "needs_freedi",
+            "min_freedi": manifest_macro.min_freedi,
+        }
+
+    @staticmethod
     def _warning_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
         return {
             "name": manifest_macro.key,
@@ -848,9 +878,13 @@ class UpdaterService:
         refreshed_metadata: dict[str, CacheMetadataEntry] = {}
         macro_state = self._load_macro_state()
         macro_state_changed = False
+        freedi_version = read_freedi_version(self.paths.freedi_version_file)
 
         for manifest_macro in iter_manifest_macros(manifest):
             name = manifest_macro.key
+            if self._needs_newer_freedi(manifest_macro, freedi_version):
+                warnings.append(self._needs_freedi_payload(manifest_macro))
+                continue
             local_entry = local_macros.get(name)
             installed_version, skipped_version, installed_checksum_sha256 = (
                 self._get_state_versions(macro_state, name)

@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} a été ignorée",
     "checksumMismatch": "Le contenu téléchargé ne correspond pas à la somme de contrôle du manifeste.",
+    "needsFreedi": "Nécessite FreeDi {version} ou plus récent. Mets d'abord FreeDi à jour.",
     "sourcePrefix": "Source : {path}",
     "unknownReason": "Avertissement inconnu"
   },

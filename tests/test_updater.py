@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -815,6 +816,60 @@ class UpdaterTests(unittest.TestCase):
         scan = self._scan_once(own, shipped, None)
 
         self.assertFalse(scan.modified[0]["local_modified"])
+
+    def _scan_min_freedi(self, installed: str | None, min_freedi: str) -> ScanResult:
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            service, _ = self._service_with(temp, "[gcode_macro PRINT_START]\ngcode:\n  G28\n")
+            version_file = temp / "FreeDi" / "FreeDiLCD" / "VERSION"
+            if installed is not None:
+                version_file.parent.mkdir(parents=True)
+                version_file.write_text(installed + "\n", encoding="utf-8")
+            service.paths = dataclasses.replace(service.paths, freedi_version_file=version_file)
+            remote = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  _FREEDI_MMU_PRINT_START\n"
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.macro",
+                        version="2026-12-12",
+                        checksum_sha256="",
+                        min_freedi=min_freedi,
+                    )
+                ]
+            )
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json",
+                return_value={"section_text": remote},
+            ) as fetch:
+                scan = service.scan()
+            if scan.warnings:
+                fetch.assert_not_called()
+            return scan
+
+    def test_scan_holds_back_macro_for_freedi_without_version_file(self):
+        scan = self._scan_min_freedi(None, "3.00")
+
+        self.assertEqual(scan.modified, [])
+        self.assertEqual(scan.warnings[0]["reason"], "needs_freedi")
+        self.assertEqual(scan.warnings[0]["min_freedi"], "3.00")
+
+    def test_scan_offers_macro_when_freedi_is_new_enough(self):
+        scan = self._scan_min_freedi("v3.00", "3.00")
+
+        self.assertEqual(scan.warnings, [])
+        self.assertEqual(scan.modified[0]["name"], "PRINT_START")
+
+    def test_scan_holds_back_macro_for_older_freedi(self):
+        scan = self._scan_min_freedi("v3.00", "3.01")
+
+        self.assertEqual(scan.modified, [])
+        self.assertEqual(scan.warnings[0]["reason"], "needs_freedi")
+
+    def test_scan_without_min_freedi_offers_to_every_freedi(self):
+        scan = self._scan_min_freedi(None, "")
+
+        self.assertEqual(len(scan.modified), 1)
 
     def test_scan_marks_comment_only_local_edits_as_local_modified(self):
         with tempfile.TemporaryDirectory() as td:

@@ -43,6 +43,8 @@ class ManifestMacro:
     kind: str = GCODE_MACRO
     # None: the manifest does not list earlier official texts (older manifests)
     previous_checksums: tuple[str, ...] | None = None
+    # lowest FreeDi version the current text works with ("3.00"), empty for any
+    min_freedi: str = ""
 
     @property
     def key(self) -> str:
@@ -169,6 +171,9 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
         kind = entry.get("type", GCODE_MACRO)
         if kind not in (GCODE_MACRO, DELAYED_GCODE):
             raise SourceError(f"Invalid type at index {idx}")
+        min_freedi = entry.get("min_freedi", "")
+        if not isinstance(min_freedi, str):
+            raise SourceError(f"Invalid min_freedi at index {idx}")
         previous = entry.get("previous_checksums")
         if previous is not None and (
             not isinstance(previous, list) or not all(isinstance(c, str) for c in previous)
@@ -184,6 +189,7 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
                 source_file=str(entry.get("source_file", "")),
                 category=str(entry.get("category", "")),
                 kind=kind,
+                min_freedi=min_freedi.strip(),
                 previous_checksums=(
                     None if previous is None else tuple(c.strip().lower() for c in previous)
                 ),

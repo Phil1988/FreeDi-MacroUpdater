@@ -14,7 +14,9 @@ from freedi_updater.config import (
     ensure_update_dialog_macro,
     extract_makro_updates_repo,
     extract_printer_model,
+    parse_freedi_version,
     read_backup_dir_from_updater_config,
+    read_freedi_version,
     read_makro_updates_repo,
     read_makro_updates_repo_from_updater_config,
     read_printer_model,
@@ -295,6 +297,18 @@ class ConfigAndParserTests(unittest.TestCase):
         )
         parsed = parse_macros_from_cfg(content)
         self.assertIn("# keep me", parsed["A"].text)
+
+    def test_parse_freedi_version(self):
+        self.assertEqual(parse_freedi_version("v3.00"), (3,))
+        self.assertEqual(parse_freedi_version("3.0"), (3,))
+        self.assertEqual(parse_freedi_version("v3.01"), (3, 1))
+        self.assertEqual(parse_freedi_version("3.10"), (3, 10))
+        self.assertIsNone(parse_freedi_version("three"))
+
+    def test_read_freedi_version_without_file_is_none(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertIsNone(read_freedi_version(Path(td) / "VERSION"))
+            self.assertIsNone(read_freedi_version(None))
 
 
 if __name__ == "__main__":

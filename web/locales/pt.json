@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} foi ignorada",
     "checksumMismatch": "O conteúdo transferido não corresponde ao checksum do manifesto.",
+    "needsFreedi": "Precisa do FreeDi {version} ou mais recente. Atualize o FreeDi primeiro.",
     "sourcePrefix": "Fonte: {path}",
     "unknownReason": "Aviso desconhecido"
   },
