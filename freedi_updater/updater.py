@@ -32,7 +32,8 @@ from .config import (
     DEFAULT_MAKRO_UPDATES_REPO,
     RuntimePaths,
     ensure_macro_updater_config_dir,
-    ensure_update_dialog_macro,
+    parse_freedi_version,
+    read_freedi_version,
     read_printer_model,
     read_updater_config_values,
     resolve_macro_updater_config_path,
@@ -92,12 +93,11 @@ class UpdaterService:
         self._updates_available = False
 
     def _resolve_updater_settings(self) -> tuple[str, Path]:
+        # freedi.cfg is only read. FreeDi owns that file and rewrites it (wizard, settings on
+        # the display); a second writer appending UPDATE_DIALOG there raced with FreeDi and left
+        # a macro in a file that is not meant for macros. FreeDi shows available macro updates
+        # on its own Updates page.
         fallback_backup_dir = self.paths.backup_dir
-        try:
-            ensure_update_dialog_macro(self.paths.freedi_cfg)
-        except OSError as exc:
-            logger.warning("Could not ensure UPDATE_DIALOG macro: %s", exc)
-
         try:
             config_path = resolve_macro_updater_config_path(self.paths)
             # Ensure the config directory exists first, before attempting file operations
@@ -276,6 +276,10 @@ class UpdaterService:
     def _is_comment_line(line: str) -> bool:
         return line.lstrip().startswith("#")
 
+    @staticmethod
+    def _is_top_level_comment(line: str) -> bool:
+        return line.startswith("#")
+
     @classmethod
     def _normalize_without_comments(cls, text: str) -> str:
         lines = text.replace("\r\n", "\n").split("\n")
@@ -313,10 +317,18 @@ class UpdaterService:
     @staticmethod
     def _is_macro_header_line(line: str) -> bool:
         stripped = line.strip().lower()
-        return stripped.startswith("[gcode_macro ") and stripped.endswith("]")
+        return (
+            stripped.startswith("[gcode_macro ") or stripped.startswith("[delayed_gcode ")
+        ) and stripped.endswith("]")
 
     @classmethod
     def _ensure_blank_line_between_macros(cls, text: str) -> str:
+        """Put a blank line before each macro after the first, above its comment block.
+
+        The comment lines directly above a header belong to the macro (`macro_parser`), so the
+        blank line goes above them, never between them and the header.
+        """
+
         lines = text.splitlines(keepends=True)
         if not lines:
             return text
@@ -325,8 +337,11 @@ class UpdaterService:
         seen_macro = False
         for line in lines:
             if cls._is_macro_header_line(line):
-                if seen_macro and result and result[-1].strip() != "":
-                    result.append("\n")
+                block = len(result)
+                while block > 0 and cls._is_top_level_comment(result[block - 1]):
+                    block -= 1
+                if seen_macro and block > 0 and result[block - 1].strip() != "":
+                    result.insert(block, "\n")
                 seen_macro = True
             result.append(line)
 
@@ -593,9 +608,55 @@ class UpdaterService:
         return self._fetch_and_cache_remote_text(manifest_macro, macro_cache_path)
 
     @staticmethod
+    def _differs_from_official(manifest_macro: ManifestMacro, local_checksum: str) -> bool:
+        """Whether the local text is none of the texts the repository ever shipped.
+
+        Without an installed checksum in `macro_state.json` (a fresh printer, or one that never
+        applied through the updater) a local edit used to look like an ordinary update and was
+        replaced without the "locally modified" warning. The manifest lists the current and all
+        earlier official checksums of a macro; a local text matching none of them is the user's
+        own. Manifests without the field `previous_checksums` keep the old behaviour, because
+        without the list every outdated official text would be reported as the user's own; an
+        empty list is valid (a macro that never changed).
+        """
+
+        current = (manifest_macro.checksum_sha256 or "").strip().lower()
+        if not current or manifest_macro.previous_checksums is None:
+            return False
+        return local_checksum not in {current, *manifest_macro.previous_checksums}
+
+    @staticmethod
+    def _needs_newer_freedi(
+        manifest_macro: ManifestMacro, freedi_version: tuple[int, ...] | None
+    ) -> bool:
+        """Whether the macro's current text needs a newer FreeDi than the installed one.
+
+        A macro may call code that only exists from a FreeDi version on (the Happy Hare hooks
+        of `PRINT_START` need FreeDi v3.00), so offering it to an older FreeDi would break
+        printing. A printer without a VERSION file (FreeDi v2) is older than any `min_freedi`;
+        an unreadable `min_freedi` is held back too, because guessing could break the printer.
+        """
+
+        if not manifest_macro.min_freedi:
+            return False
+        needed = parse_freedi_version(manifest_macro.min_freedi)
+        if needed is None or freedi_version is None:
+            return True
+        return freedi_version < needed
+
+    @staticmethod
+    def _needs_freedi_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
+        return {
+            "name": manifest_macro.key,
+            "path": manifest_macro.path,
+            "reason": "needs_freedi",
+            "min_freedi": manifest_macro.min_freedi,
+        }
+
+    @staticmethod
     def _warning_payload(manifest_macro: ManifestMacro) -> dict[str, str]:
         return {
-            "name": manifest_macro.macro_name,
+            "name": manifest_macro.key,
             "path": manifest_macro.path,
             "reason": "checksum_mismatch",
         }
@@ -625,20 +686,20 @@ class UpdaterService:
         if local_entry is None:
             new_macros.append(
                 {
-                    "name": manifest_macro.macro_name,
+                    "name": manifest_macro.key,
                     "version": manifest_macro.version,
                     "path": manifest_macro.path,
                 }
             )
             return
 
-        diff = self._macro_diff(manifest_macro.macro_name, local_entry.text, remote_text)
+        diff = self._macro_diff(manifest_macro.key, local_entry.text, remote_text)
         if not diff and not is_locally_modified:
             return
 
         modified.append(
             {
-                "name": manifest_macro.macro_name,
+                "name": manifest_macro.key,
                 "version": manifest_macro.version,
                 "path": manifest_macro.path,
                 "diff": diff,
@@ -815,9 +876,13 @@ class UpdaterService:
         refreshed_metadata: dict[str, CacheMetadataEntry] = {}
         macro_state = self._load_macro_state()
         macro_state_changed = False
+        freedi_version = read_freedi_version(self.paths.freedi_version_file)
 
         for manifest_macro in iter_manifest_macros(manifest):
-            name = manifest_macro.macro_name
+            name = manifest_macro.key
+            if self._needs_newer_freedi(manifest_macro, freedi_version):
+                warnings.append(self._needs_freedi_payload(manifest_macro))
+                continue
             local_entry = local_macros.get(name)
             installed_version, skipped_version, installed_checksum_sha256 = (
                 self._get_state_versions(macro_state, name)
@@ -828,11 +893,12 @@ class UpdaterService:
             is_locally_modified = False
             if local_entry is not None:
                 local_checksum_sha256 = self._sha256(self._normalize_macro_text(local_entry.text))
-                is_locally_modified = bool(
-                    installed_checksum_sha256
-                    and local_checksum_sha256
-                    and installed_checksum_sha256 != local_checksum_sha256
-                )
+                if installed_checksum_sha256:
+                    is_locally_modified = installed_checksum_sha256 != local_checksum_sha256
+                else:
+                    is_locally_modified = self._differs_from_official(
+                        manifest_macro, local_checksum_sha256
+                    )
 
             if target_version and installed_version == target_version and not is_locally_modified:
                 continue

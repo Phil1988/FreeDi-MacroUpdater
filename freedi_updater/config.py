@@ -51,6 +51,8 @@ class RuntimePaths:
     config_dir: Path | None = None
     macro_updater_config: Path | None = None
     macro_state_file: Path | None = None
+    # VERSION file of an installed FreeDi v3 ("v3.00"); FreeDi v2 has none
+    freedi_version_file: Path | None = None
 
 
 def default_runtime_paths() -> RuntimePaths:
@@ -65,7 +67,42 @@ def default_runtime_paths() -> RuntimePaths:
         config_dir=config_base,
         macro_updater_config=config_base / "config.ini",
         macro_state_file=config_base / "macro_state.json",
+        freedi_version_file=Path.home() / "FreeDi" / "FreeDiLCD" / "VERSION",
     )
+
+
+VERSION_PATTERN = re.compile(r"^v?(\d+(?:\.\d+)*)$")
+
+
+def parse_freedi_version(raw: str) -> tuple[int, ...] | None:
+    """`v3.00`, `3.00` or `3.1` as numbers for comparing, `None` if it is no version.
+
+    `3.00` and `3.0` compare equal; FreeDi counts `v3.00`, `v3.01`, ... with two digits,
+    so `v3.10` is newer than `v3.09`.
+    """
+
+    match = VERSION_PATTERN.match((raw or "").strip())
+    if not match:
+        return None
+    parts = [int(part) for part in match.group(1).split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def read_freedi_version(path: Path | None) -> tuple[int, ...] | None:
+    """Installed FreeDi version from its VERSION file, `None` when there is none.
+
+    FreeDi v2 writes no VERSION file; such a printer counts as older than every
+    `min_freedi`, so it gets no macro that needs a newer FreeDi.
+    """
+
+    if path is None:
+        return None
+    try:
+        return parse_freedi_version(path.read_text(encoding="utf-8").splitlines()[0])
+    except (OSError, IndexError):
+        return None
 
 
 def resolve_config_dir(paths: RuntimePaths) -> Path:

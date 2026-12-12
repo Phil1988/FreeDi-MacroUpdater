@@ -19,6 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 
 from .config import DEFAULT_MAKRO_UPDATES_REPO
+from .macro_parser import DELAYED_GCODE, GCODE_MACRO, macro_key
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_RETRIES = 2
@@ -39,6 +40,17 @@ class ManifestMacro:
     checksum_sha256: str
     source_file: str = ""
     category: str = ""
+    kind: str = GCODE_MACRO
+    # None: the manifest does not list earlier official texts (older manifests)
+    previous_checksums: tuple[str, ...] | None = None
+    # lowest FreeDi version the current text works with ("3.00"), empty for any
+    min_freedi: str = ""
+
+    @property
+    def key(self) -> str:
+        """Key of this macro in parse results, scan results and the saved state."""
+
+        return macro_key(self.kind, self.macro_name)
 
 
 @dataclass(frozen=True)
@@ -156,6 +168,17 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
             raise SourceError(f"Invalid macro_name at index {idx}")
         if not isinstance(macro_path, str) or not macro_path.strip():
             raise SourceError(f"Invalid file/path at index {idx}")
+        kind = entry.get("type", GCODE_MACRO)
+        if kind not in (GCODE_MACRO, DELAYED_GCODE):
+            raise SourceError(f"Invalid type at index {idx}")
+        min_freedi = entry.get("min_freedi", "")
+        if not isinstance(min_freedi, str):
+            raise SourceError(f"Invalid min_freedi at index {idx}")
+        previous = entry.get("previous_checksums")
+        if previous is not None and (
+            not isinstance(previous, list) or not all(isinstance(c, str) for c in previous)
+        ):
+            raise SourceError(f"Invalid previous_checksums at index {idx}")
 
         macros.append(
             ManifestMacro(
@@ -165,6 +188,11 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
                 checksum_sha256=str(entry.get("checksum_sha256", "")),
                 source_file=str(entry.get("source_file", "")),
                 category=str(entry.get("category", "")),
+                kind=kind,
+                min_freedi=min_freedi.strip(),
+                previous_checksums=(
+                    None if previous is None else tuple(c.strip().lower() for c in previous)
+                ),
             )
         )
 

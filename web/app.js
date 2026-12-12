@@ -913,15 +913,18 @@ function createMessageCard(cardClass, title, details) {
 /**
  * Build a warning card for skipped macros from scan results.
  *
- * @param {{name?: string, reason?: string, path?: string}} warning
+ * @param {{name?: string, reason?: string, path?: string, min_freedi?: string}} warning
  * @returns {HTMLElement}
  */
 function createWarningNotice(warning) {
   const notice = createElement('div', 'notice notice-warning');
   const title = createElement('h3', 'notice-title', i18n.t('warning.skipped', { name: warning.name || 'Macro' }));
-  const reason = warning.reason === 'checksum_mismatch'
-    ? i18n.t('warning.checksumMismatch')
-    : (warning.reason || i18n.t('warning.unknownReason'));
+  let reason = warning.reason || i18n.t('warning.unknownReason');
+  if (warning.reason === 'checksum_mismatch') {
+    reason = i18n.t('warning.checksumMismatch');
+  } else if (warning.reason === 'needs_freedi') {
+    reason = i18n.t('warning.needsFreedi', { version: warning.min_freedi || '?' });
+  }
   const message = warning.path ? `${reason} ${i18n.t('warning.sourcePrefix', { path: warning.path })}` : reason;
 
   notice.appendChild(title);

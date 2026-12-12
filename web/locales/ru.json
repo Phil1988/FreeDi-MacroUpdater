@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} был пропущен",
     "checksumMismatch": "Загруженное содержимое не соответствует контрольной сумме манифеста.",
+    "needsFreedi": "Нужен FreeDi {version} или новее. Сначала обнови FreeDi.",
     "sourcePrefix": "Источник: {path}",
     "unknownReason": "Неизвестное предупреждение"
   },

@@ -535,7 +535,14 @@ def _perform_startup_scan() -> None:
         service.update_navi_json()
 
 
-def run(host: str = "0.0.0.0", port: int = 8000) -> None:
+def run(host: str = "127.0.0.1", port: int = 8000) -> None:
+    """Serve the API and the UI on the printer itself.
+
+    Only on 127.0.0.1: the API has no login and can rewrite macros.cfg and restart Klipper,
+    so it must not be reachable from the network directly. nginx forwards /freedi-macros/
+    from 127.0.0.1 (install.sh), which is the only way in from outside.
+    """
+
     # Perform startup scan to check for available updates
     _perform_startup_scan()
     

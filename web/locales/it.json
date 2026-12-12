@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} è stata saltata",
     "checksumMismatch": "Il contenuto scaricato non corrisponde al checksum del manifest.",
+    "needsFreedi": "Richiede FreeDi {version} o successivo. Aggiorna prima FreeDi.",
     "sourcePrefix": "Sorgente: {path}",
     "unknownReason": "Avviso sconosciuto"
   },

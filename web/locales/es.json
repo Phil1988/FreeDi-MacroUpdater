@@ -125,6 +125,7 @@
   "warning": {
     "skipped": "{name} fue omitida",
     "checksumMismatch": "El contenido descargado no coincide con la suma de comprobación del manifiesto.",
+    "needsFreedi": "Necesita FreeDi {version} o posterior. Actualiza FreeDi primero.",
     "sourcePrefix": "Fuente: {path}",
     "unknownReason": "Aviso desconocido"
   },

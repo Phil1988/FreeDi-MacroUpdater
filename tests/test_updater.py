@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -133,7 +134,7 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(service.status()["makro_updates_repo"], DEFAULT_MAKRO_UPDATES_REPO)
             self.assertNotIn("makro_updates_repo:", freedi_cfg.read_text(encoding="utf-8"))
 
-    def test_service_appends_update_dialog_macro_on_init_when_missing(self):
+    def test_service_leaves_freedi_cfg_untouched_on_init(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
             cfg_dir = temp / "config"
@@ -151,7 +152,8 @@ class UpdaterTests(unittest.TestCase):
             )
 
             content = freedi_cfg.read_text(encoding="utf-8")
-            self.assertTrue(content.endswith(DEFAULT_UPDATE_DIALOG_MACRO))
+            self.assertEqual(content, "[freedi]\nprinter_model: q1_pro\n")
+            self.assertNotIn(DEFAULT_UPDATE_DIALOG_MACRO, content)
 
     def test_scan_uses_configured_makro_updates_repo(self):
         with tempfile.TemporaryDirectory() as td:
@@ -756,6 +758,120 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(scan.modified[0]["name"], "PRINT_START")
             self.assertTrue(scan.modified[0]["local_modified"])
 
+    def _scan_once(
+        self, local_section: str, remote_section: str, previous: tuple[str, ...] | None
+    ) -> ScanResult:
+        with tempfile.TemporaryDirectory() as td:
+            service, _ = self._service_with(Path(td), local_section)
+            checksum = service._sha256(service._normalize_macro_text(remote_section))
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.macro",
+                        version="2027-01-05",
+                        checksum_sha256=checksum,
+                        previous_checksums=previous,
+                    )
+                ]
+            )
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json",
+                return_value={"section_text": remote_section},
+            ):
+                return service.scan()
+
+    def test_scan_without_state_reports_own_edit_as_local_modified(self):
+        old = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        new = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  BED_MESH_CALIBRATE\n"
+        old_checksum = UpdaterService._sha256(UpdaterService._normalize_macro_text(old))
+
+        scan = self._scan_once(own, new, (old_checksum,))
+
+        self.assertEqual(len(scan.modified), 1)
+        self.assertTrue(scan.modified[0]["local_modified"])
+
+    def test_scan_without_state_offers_old_official_text_as_plain_update(self):
+        old = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+        new = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  BED_MESH_CALIBRATE\n"
+        old_checksum = UpdaterService._sha256(UpdaterService._normalize_macro_text(old))
+
+        scan = self._scan_once(old, new, (old_checksum,))
+
+        self.assertEqual(len(scan.modified), 1)
+        self.assertFalse(scan.modified[0]["local_modified"])
+
+    def test_scan_with_empty_official_list_still_detects_own_edit(self):
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        shipped = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+
+        scan = self._scan_once(own, shipped, ())
+
+        self.assertTrue(scan.modified[0]["local_modified"])
+
+    def test_scan_with_manifest_without_official_list_keeps_old_behaviour(self):
+        own = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M117 mine\n"
+        shipped = "[gcode_macro PRINT_START]\ngcode:\n  G28\n"
+
+        scan = self._scan_once(own, shipped, None)
+
+        self.assertFalse(scan.modified[0]["local_modified"])
+
+    def _scan_min_freedi(self, installed: str | None, min_freedi: str) -> ScanResult:
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            service, _ = self._service_with(temp, "[gcode_macro PRINT_START]\ngcode:\n  G28\n")
+            version_file = temp / "FreeDi" / "FreeDiLCD" / "VERSION"
+            if installed is not None:
+                version_file.parent.mkdir(parents=True)
+                version_file.write_text(installed + "\n", encoding="utf-8")
+            service.paths = dataclasses.replace(service.paths, freedi_version_file=version_file)
+            remote = "[gcode_macro PRINT_START]\ngcode:\n  G28\n  _FREEDI_MMU_PRINT_START\n"
+            manifest = ModelManifest(
+                macros=[
+                    ManifestMacro(
+                        macro_name="PRINT_START",
+                        path="freedi/q1_pro/PRINT_START.macro",
+                        version="2026-12-12",
+                        checksum_sha256="",
+                        min_freedi=min_freedi,
+                    )
+                ]
+            )
+            with patch("freedi_updater.updater.fetch_manifest", return_value=manifest), patch(
+                "freedi_updater.updater.fetch_macro_json",
+                return_value={"section_text": remote},
+            ) as fetch:
+                scan = service.scan()
+            if scan.warnings:
+                fetch.assert_not_called()
+            return scan
+
+    def test_scan_holds_back_macro_for_freedi_without_version_file(self):
+        scan = self._scan_min_freedi(None, "3.00")
+
+        self.assertEqual(scan.modified, [])
+        self.assertEqual(scan.warnings[0]["reason"], "needs_freedi")
+        self.assertEqual(scan.warnings[0]["min_freedi"], "3.00")
+
+    def test_scan_offers_macro_when_freedi_is_new_enough(self):
+        scan = self._scan_min_freedi("v3.00", "3.00")
+
+        self.assertEqual(scan.warnings, [])
+        self.assertEqual(scan.modified[0]["name"], "PRINT_START")
+
+    def test_scan_holds_back_macro_for_older_freedi(self):
+        scan = self._scan_min_freedi("v3.00", "3.01")
+
+        self.assertEqual(scan.modified, [])
+        self.assertEqual(scan.warnings[0]["reason"], "needs_freedi")
+
+    def test_scan_without_min_freedi_offers_to_every_freedi(self):
+        scan = self._scan_min_freedi(None, "")
+
+        self.assertEqual(len(scan.modified), 1)
+
     def test_scan_marks_comment_only_local_edits_as_local_modified(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
@@ -1023,6 +1139,119 @@ class UpdaterTests(unittest.TestCase):
                 updated.index("[gcode_macro PRINT_END]"),
             )
             self.assertIn("M117 Updated\n\n[gcode_macro PRINT_END]", updated)
+
+    def _service_with(self, temp: Path, content: str) -> tuple[UpdaterService, Path]:
+        cfg_dir = temp / "config"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "freedi.cfg").write_text("printer_model: q1_pro\n", encoding="utf-8")
+        macros_cfg = cfg_dir / "macros.cfg"
+        macros_cfg.write_text(content, encoding="utf-8")
+        service = UpdaterService(
+            RuntimePaths(
+                freedi_cfg=cfg_dir / "freedi.cfg",
+                macros_cfg=macros_cfg,
+                backup_dir=temp / "backups",
+                temp_dir=temp / "tmp",
+            )
+        )
+        return service, macros_cfg
+
+    def test_apply_replaces_delayed_gcode_in_place_instead_of_appending_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            service, macros_cfg = self._service_with(
+                Path(td),
+                "[delayed_gcode LOOP]\n"
+                "initial_duration: 1\n"
+                "gcode:\n"
+                "  M117 old\n",
+            )
+            key = "delayed_gcode LOOP"
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {
+                    key: "[delayed_gcode LOOP]\ninitial_duration: 1\ngcode:\n  M117 new\n"
+                },
+                "versions": {key: "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": key, "action": "update"}])
+
+            updated = macros_cfg.read_text(encoding="utf-8")
+            self.assertEqual(updated.count("[delayed_gcode LOOP]"), 1)
+            self.assertIn("M117 new", updated)
+            self.assertNotIn("M117 old", updated)
+
+    def test_apply_moves_the_comment_with_its_own_macro(self):
+        with tempfile.TemporaryDirectory() as td:
+            service, macros_cfg = self._service_with(
+                Path(td),
+                "# Unconditional stop\n"
+                "[gcode_macro M0]\n"
+                "gcode:\n"
+                "  PAUSE\n"
+                "\n"
+                "# Pause SD print\n"
+                "[gcode_macro M25]\n"
+                "gcode:\n"
+                "  PAUSE\n",
+            )
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {"M0": "# Unconditional stop\n[gcode_macro M0]\ngcode:\n  M400\n"},
+                "versions": {"M0": "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": "M0", "action": "update"}])
+
+            self.assertEqual(
+                macros_cfg.read_text(encoding="utf-8"),
+                "# Unconditional stop\n"
+                "[gcode_macro M0]\n"
+                "gcode:\n"
+                "  M400\n"
+                "\n"
+                "# Pause SD print\n"
+                "[gcode_macro M25]\n"
+                "gcode:\n"
+                "  PAUSE\n",
+            )
+
+    def test_apply_writes_only_macros_cfg_and_its_backup(self):
+        """Includes (Happy Hare's mmu/ files, printer.cfg) are never written.
+
+        Happy Hare's own config comes with FreeDi releases only; an update through this tool
+        must not reach it even when macros.cfg includes it. (The Mainsail link .theme/navi.json
+        is no Klipper config and not part of this check.)
+        """
+
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            service, macros_cfg = self._service_with(
+                temp,
+                "[include mmu/base/*.cfg]\n"
+                "[gcode_macro PRINT_START]\n"
+                "gcode:\n"
+                "  G28\n",
+            )
+            cfg_dir = macros_cfg.parent
+            (cfg_dir / "mmu" / "base").mkdir(parents=True)
+            mmu_cfg = cfg_dir / "mmu" / "base" / "mmu_macro_vars.cfg"
+            mmu_cfg.write_text("[gcode_macro PRINT_START]\ngcode:\n  MMU\n", encoding="utf-8")
+            printer_cfg = cfg_dir / "printer.cfg"
+            printer_cfg.write_text("[include macros.cfg]\n", encoding="utf-8")
+            before = {p: p.read_bytes() for p in cfg_dir.rglob("*.cfg")}
+            service._scan_cache["scan-1"] = {
+                "created_at": time.time(),
+                "sections": {"PRINT_START": "[gcode_macro PRINT_START]\ngcode:\n  G28\n  M400\n"},
+                "versions": {"PRINT_START": "2026-12-12"},
+            }
+
+            service.apply("scan-1", [{"name": "PRINT_START", "action": "update"}])
+
+            after = {p: p.read_bytes() for p in cfg_dir.rglob("*.cfg")}
+            changed = {p for p in after if before.get(p) != after[p]}
+            self.assertEqual(changed, {macros_cfg})
+            self.assertIn("[include mmu/base/*.cfg]", macros_cfg.read_text(encoding="utf-8"))
 
     def test_apply_updates_file_and_creates_backup(self):
         with tempfile.TemporaryDirectory() as td:
