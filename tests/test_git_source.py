@@ -6,13 +6,16 @@ from unittest.mock import patch
 
 from freedi_updater.git_source import SourceError, fetch_macro_json, fetch_manifest
 
+H = "0" * 64  # any well-formed checksum
+
 
 class GitSourceTests(unittest.TestCase):
     def test_fetch_manifest_parses_valid_payload(self):
         manifest_payload = (
             '{"macros": ['
             '{"macro_name": "BEEP", "file": "freedi/q1_pro/BEEP.macro", '
-            '"version": "2026-05-03", "checksum_sha256": "abc"}'
+            '"version": "2026-05-03",'
+            '"checksum_sha256": "' + H + '"}'
             ']}'
         )
 
@@ -26,8 +29,10 @@ class GitSourceTests(unittest.TestCase):
     def test_fetch_manifest_reads_the_macro_type(self):
         manifest_payload = (
             '{"macros": ['
-            '{"macro_name": "LOOP", "type": "delayed_gcode", "file": "freedi/q1_pro/LOOP.macro"},'
-            '{"macro_name": "BEEP", "file": "freedi/q1_pro/BEEP.macro"}'
+            '{"macro_name": "LOOP", "type": "delayed_gcode", "file": "freedi/q1_pro/LOOP.macro",'
+            '"checksum_sha256": "' + H + '"},'
+            '{"macro_name": "BEEP", "file": "freedi/q1_pro/BEEP.macro",'
+            '"checksum_sha256": "' + H + '"}'
             ']}'
         )
 
@@ -48,12 +53,43 @@ class GitSourceTests(unittest.TestCase):
             with self.assertRaises(SourceError):
                 fetch_manifest("q1_pro", "https://github.com/acme/repo")
 
+    def test_fetch_manifest_rejects_an_entry_without_checksum(self):
+        manifest_payload = '{"macros": [{"macro_name": "X", "file": "freedi/q1_pro/X.macro"}]}'
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            with self.assertRaises(SourceError):
+                fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+    def test_fetch_manifest_rejects_a_malformed_checksum(self):
+        manifest_payload = (
+            '{"macros": [{"macro_name": "X", "file": "freedi/q1_pro/X.macro", '
+            '"checksum_sha256": "abc"}]}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            with self.assertRaises(SourceError):
+                fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+    def test_fetch_manifest_lowercases_the_checksum(self):
+        manifest_payload = (
+            '{"macros": [{"macro_name": "X", "file": "freedi/q1_pro/X.macro", '
+            '"checksum_sha256": "' + "AB" * 32 + '"}]}'
+        )
+
+        with patch("freedi_updater.git_source._download_text", return_value=manifest_payload):
+            manifest = fetch_manifest("q1_pro", "https://github.com/acme/repo")
+
+        self.assertEqual(manifest.macros[0].checksum_sha256, "ab" * 32)
+
     def test_fetch_manifest_reads_previous_checksums(self):
         manifest_payload = (
             '{"macros": ['
-            '{"macro_name": "A", "file": "freedi/q1_pro/A.macro", "previous_checksums": ["AB"]},'
-            '{"macro_name": "B", "file": "freedi/q1_pro/B.macro", "previous_checksums": []},'
-            '{"macro_name": "C", "file": "freedi/q1_pro/C.macro"}'
+            '{"macro_name": "A", "file": "freedi/q1_pro/A.macro",'
+            '"checksum_sha256": "' + H + '", "previous_checksums": ["AB"]},'
+            '{"macro_name": "B", "file": "freedi/q1_pro/B.macro",'
+            '"checksum_sha256": "' + H + '", "previous_checksums": []},'
+            '{"macro_name": "C", "file": "freedi/q1_pro/C.macro",'
+            '"checksum_sha256": "' + H + '"}'
             ']}'
         )
 
@@ -68,7 +104,8 @@ class GitSourceTests(unittest.TestCase):
         manifest_payload = (
             '{"macros": ['
             '{"macro_name": "BEEP", "path": "freedi/q1_pro/BEEP.json", '
-            '"version": "2026-05-03", "checksum_sha256": "abc"}'
+            '"version": "2026-05-03",'
+            '"checksum_sha256": "' + H + '"}'
             ']}'
         )
 

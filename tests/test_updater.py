@@ -24,6 +24,10 @@ from freedi_updater.git_source import ManifestMacro, ModelManifest
 from freedi_updater.updater import ScanResult, UpdaterService
 
 
+def _checksum(text: str) -> str:
+    """Checksum as the macro repo generator writes it."""
+    return UpdaterService._sha256(UpdaterService._normalize_macro_text(text))
+
 class UpdaterTests(unittest.TestCase):
     def test_normalize_git_describe_exact_tag(self):
         self.assertEqual(UpdaterService._normalize_git_describe("v1.2.3-0-gabc1234"), "v1.2.3 - 0")
@@ -834,7 +838,7 @@ class UpdaterTests(unittest.TestCase):
                         macro_name="PRINT_START",
                         path="freedi/q1_pro/PRINT_START.macro",
                         version="2026-12-12",
-                        checksum_sha256="",
+                        checksum_sha256=_checksum(remote),
                         min_freedi=min_freedi,
                     )
                 ]
@@ -1338,19 +1342,19 @@ class UpdaterTests(unittest.TestCase):
                         macro_name="BEEP",
                         path="freedi/q1_pro/BEEP.macro",
                         version="2026-05-08",
-                        checksum_sha256="",
+                        checksum_sha256="0" * 64,
                     ),
                     ManifestMacro(
                         macro_name="PRINT_START",
                         path="freedi/q1_pro/PRINT_START.macro",
                         version="2026-05-08",
-                        checksum_sha256="",
+                        checksum_sha256="0" * 64,
                     ),
                     ManifestMacro(
                         macro_name="M900",
                         path="freedi/q1_pro/M900.macro",
                         version="2026-05-08",
-                        checksum_sha256="",
+                        checksum_sha256=_checksum("[gcode_macro M900]\ngcode:\n  M900\n"),
                     ),
                 ]
             )

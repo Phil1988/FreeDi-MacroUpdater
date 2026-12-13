@@ -428,7 +428,8 @@ class UpdaterService:
 
         expected = (expected_checksum or "").strip().lower()
         if not expected:
-            return True
+            # Checksums are mandatory: an unverifiable text is never applied.
+            return False
 
         section_text = payload.get("section_text", "")
         if not isinstance(section_text, str):
@@ -560,8 +561,9 @@ class UpdaterService:
 
         expected_checksum = (manifest_macro.checksum_sha256 or "").strip().lower()
         if not expected_checksum:
-            # New manifests may omit checksums; when absent, version+path act as the cache key.
-            return True
+            # The manifest parser rejects entries without a checksum; never trust a cache
+            # entry that cannot be verified.
+            return False
 
         return cached_item.get("checksum_sha256") == manifest_macro.checksum_sha256
 

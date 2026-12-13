@@ -10,6 +10,7 @@ because its outputs are fed directly into the updater workflow.
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -20,6 +21,12 @@ from urllib.parse import urlparse
 
 from .config import DEFAULT_MAKRO_UPDATES_REPO
 from .macro_parser import DELAYED_GCODE, GCODE_MACRO, macro_key
+
+# Every manifest entry must carry the SHA-256 of its normalized macro text. Without it the
+# updater could neither verify a download nor tell an official text from a user's own edit,
+# so an entry without a valid checksum makes the whole manifest invalid instead of being
+# applied unchecked.
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_RETRIES = 2
@@ -174,6 +181,9 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
         min_freedi = entry.get("min_freedi", "")
         if not isinstance(min_freedi, str):
             raise SourceError(f"Invalid min_freedi at index {idx}")
+        checksum = entry.get("checksum_sha256")
+        if not isinstance(checksum, str) or not _SHA256.match(checksum.strip().lower()):
+            raise SourceError(f"Missing or invalid checksum_sha256 at index {idx}")
         previous = entry.get("previous_checksums")
         if previous is not None and (
             not isinstance(previous, list) or not all(isinstance(c, str) for c in previous)
@@ -185,7 +195,7 @@ def fetch_manifest(model: str, repo_url: str = DEFAULT_MAKRO_UPDATES_REPO) -> Mo
                 macro_name=macro_name.strip(),
                 path=_normalize_repo_path(macro_path),
                 version=str(entry.get("version", "")),
-                checksum_sha256=str(entry.get("checksum_sha256", "")),
+                checksum_sha256=checksum.strip().lower(),
                 source_file=str(entry.get("source_file", "")),
                 category=str(entry.get("category", "")),
                 kind=kind,
