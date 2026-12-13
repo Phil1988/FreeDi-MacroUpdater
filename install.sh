@@ -156,6 +156,12 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=${repo_root}
+# Recreate the writable directories before every start: ~/.cache is often deleted (image
+# clean-up before packing, users clearing caches), and systemd refuses to start a unit whose
+# ReadWritePaths entry is missing (status 226/NAMESPACE) - even for a "+" step. Hence the
+# "-" on the two home paths below: the namespace is built without them, this step ("+", no
+# sandbox) creates them owned by the user, and ExecStart's namespace then includes them.
+ExecStartPre=+/usr/sbin/runuser -u ${invoking_user} -- mkdir -p ${cache_dir} ${config_updater_dir}
 ExecStart=/usr/bin/python3 ${repo_root}/run.py
 Restart=on-failure
 RestartSec=2
@@ -166,7 +172,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=${config_dir} ${cache_dir} ${config_updater_dir}
+ReadWritePaths=${config_dir} -${cache_dir} -${config_updater_dir}
 MemoryMax=128M
 TasksMax=32
 Nice=10
