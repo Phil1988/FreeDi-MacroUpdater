@@ -10,6 +10,9 @@ SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
 DEFAULT_REPO_ORIGIN="https://github.com/Phil1988/FreeDi-MacroUpdater.git"
 MOONRAKER_BLOCK_BEGIN="# BEGIN freedi-macro-updater moonraker update manager"
 MOONRAKER_BLOCK_END="# END freedi-macro-updater moonraker update manager"
+# --no-update-manager: no Moonraker Update Manager entry. FreeDi images ship the updater on a
+# fixed commit and update it with FreeDi releases only, so Mainsail must not offer its own update.
+UPDATE_MANAGER=1
 
 die() {
 	echo "[ERROR] $*" >&2
@@ -394,11 +397,26 @@ print_success() {
 	log "Service: ${SERVICE_NAME}"
 	log "UI URL: http://${ip:-<printer-ip>}/freedi-macros/"
 	log "Local API check: curl http://127.0.0.1:8000/api/status"
-	log "Moonraker update manager entry installed for: ${APP_NAME}"
+	if [ "${UPDATE_MANAGER}" = 1 ]; then
+		log "Moonraker update manager entry installed for: ${APP_NAME}"
+	else
+		log "No Moonraker update manager entry (--no-update-manager)."
+	fi
+}
+
+parse_args() {
+	local arg
+	for arg in "$@"; do
+		case "${arg}" in
+			--no-update-manager) UPDATE_MANAGER=0 ;;
+			*) die "Unknown option: ${arg}" ;;
+		esac
+	done
 }
 
 main() {
 	require_root "$@"
+	parse_args "$@"
 
 	command -v systemctl >/dev/null 2>&1 || die "systemctl is required"
 	command -v nginx >/dev/null 2>&1 || die "nginx is required"
@@ -422,11 +440,15 @@ main() {
 
 	write_service_file "${repo_root}"
 	patch_nginx_config "${nginx_conf}"
-	write_moonraker_update_manager_entry "${repo_root}" "${moonraker_conf}"
+	if [ "${UPDATE_MANAGER}" = 1 ]; then
+		write_moonraker_update_manager_entry "${repo_root}" "${moonraker_conf}"
+	fi
 	add_moonraker_asvc_entry "${invoking_home}"
 	enable_and_start_services
 	wait_for_api
-	reload_moonraker_service
+	if [ "${UPDATE_MANAGER}" = 1 ]; then
+		reload_moonraker_service
+	fi
 	add_mainsail_nav_link
 
 	print_success "${repo_root}"

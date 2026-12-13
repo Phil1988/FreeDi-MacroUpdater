@@ -56,6 +56,13 @@ FREEDI_NGINX_CONF=/etc/nginx/conf.d/mainsail.conf bash install.sh
 - Waits for API health check at `http://127.0.0.1:8000/api/status`
 - Adds a Mainsail sidebar link named **FreeDi Macros** that opens in a new tab
 
+Without a Moonraker Update Manager entry (FreeDi images use this, the updater then comes
+with FreeDi releases):
+
+```bash
+bash install.sh --no-update-manager
+```
+
 Optional Moonraker config override:
 
 ```bash
