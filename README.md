@@ -5,10 +5,12 @@
 
 Lightweight macro updater for FreeDi printers, with a web UI that integrates into Mainsail.
 
+Written by Jürgen Herrmann ([Shadowrom2020](https://github.com/Shadowrom2020)), now maintained in the FreeDi project.
+
 ## Features
 
 - Detects `printer_model` from `~/printer_data/config/freedi.cfg`
-- Fetches matching model-specific macro updates from the configured GitHub repository (default: `Shadowrom2020/FreeDi-Macro-Updates`)
+- Fetches matching model-specific macro updates from the configured GitHub repository (default: `Phil1988/FreeDi-Macro-Updates`)
 - Compares local `macros.cfg` against remote macros
 - Lets you apply only selected macro updates
 - Supports skipping individual macro versions and persists those skip decisions
@@ -177,7 +179,7 @@ python3 -m freedi_updater.i18n_tools sync --dry-run --fail-on-change
 ## Notes
 
 - `printer_model` in `freedi.cfg` must match the remote repository folder name exactly.
-- The default update repository is `https://github.com/Shadowrom2020/FreeDi-Macro-Updates`.
+- The default update repository is `https://github.com/Phil1988/FreeDi-Macro-Updates`.
 - `makro_updates_repo` and `backup_dir` are persisted in the updater config file, not appended to `freedi.cfg`.
 - `makro_updates_repo` must be a GitHub repository URL (`https://github.com/<owner>/<repo>`). Update fetch paths are derived from this setting.
 - Only modified/new macros are applied; delete/removal workflow is intentionally not implemented.

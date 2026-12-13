@@ -7,7 +7,7 @@ set -euo pipefail
 APP_NAME="freedi-macro-updater"
 SERVICE_NAME="${APP_NAME}.service"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
-DEFAULT_REPO_ORIGIN="https://github.com/Shadowrom2020/FreeDi-MacroUpdater.git"
+DEFAULT_REPO_ORIGIN="https://github.com/Phil1988/FreeDi-MacroUpdater.git"
 MOONRAKER_BLOCK_BEGIN="# BEGIN freedi-macro-updater moonraker update manager"
 MOONRAKER_BLOCK_END="# END freedi-macro-updater moonraker update manager"
 
