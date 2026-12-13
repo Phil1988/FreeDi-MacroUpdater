@@ -202,6 +202,16 @@ remove_cache_dir() {
 	fi
 }
 
+# Backups of the nginx config go here, not next to it: nginx includes every file in
+# sites-enabled/, so a copy there is a second server block and "nginx -t" fails with
+# "duplicate default server" on KIAUH installs (sites-enabled/mainsail, listen 80 default_server).
+NGINX_BACKUP_DIR="/var/backups/freedi-macro-updater"
+
+nginx_backup_path() {
+	mkdir -p "${NGINX_BACKUP_DIR}"
+	echo "${NGINX_BACKUP_DIR}/$(basename "$1").$2.$(date +%Y%m%d%H%M%S)"
+}
+
 remove_nginx_routes_from_file() {
 	local nginx_conf backup_file
 	nginx_conf="$1"
@@ -210,7 +220,7 @@ remove_nginx_routes_from_file() {
 		return
 	fi
 
-	backup_file="${nginx_conf}.bak.uninstall.$(date +%Y%m%d%H%M%S)"
+	backup_file="$(nginx_backup_path "${nginx_conf}" bak.uninstall)"
 	cp "${nginx_conf}" "${backup_file}"
 
 	local edit_result

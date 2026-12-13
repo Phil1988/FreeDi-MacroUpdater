@@ -226,6 +226,16 @@ PYEOF
 	log "Moonraker update manager entry written to: ${moonraker_conf}"
 }
 
+# Backups of the nginx config go here, not next to it: nginx includes every file in
+# sites-enabled/, so a copy there is a second server block and "nginx -t" fails with
+# "duplicate default server" on KIAUH installs (sites-enabled/mainsail, listen 80 default_server).
+NGINX_BACKUP_DIR="/var/backups/freedi-macro-updater"
+
+nginx_backup_path() {
+	mkdir -p "${NGINX_BACKUP_DIR}"
+	echo "${NGINX_BACKUP_DIR}/$(basename "$1").$2.$(date +%Y%m%d%H%M%S)"
+}
+
 patch_nginx_config() {
 	local nginx_conf backup_file tmp_file
 	nginx_conf="$1"
@@ -235,7 +245,7 @@ patch_nginx_config() {
 		return
 	fi
 
-	backup_file="${nginx_conf}.bak.$(date +%Y%m%d%H%M%S)"
+	backup_file="$(nginx_backup_path "${nginx_conf}" bak)"
 	cp "${nginx_conf}" "${backup_file}"
 
 	tmp_file="$(mktemp)"
