@@ -97,28 +97,37 @@
     </section>
 
     <section class="card">
-      <div class="section-head">
-        <div>
+      <details class="macro-collapsible" open>
+        <summary class="section-head macro-collapsible-summary">
+          <div>
             <p class="section-kicker" data-i18n="changes.kicker">Macro Changes</p>
             <h2 data-i18n="changes.heading">Macro Changes</h2>
-        </div>
-      </div>
+          </div>
+          <span id="changes-selected-count" class="macro-selected-count">Selected: 0</span>
+        </summary>
 
-      <div class="section-head">
-        <div>
-            <p class="section-kicker" data-i18n="modified.kicker">Modified Macros</p>
-            <h2 data-i18n="modified.heading">Review Macro Updates</h2>
-        </div>
-      </div>
-      <div id="modified"></div>
+        <details class="macro-collapsible" open>
+          <summary class="section-head macro-collapsible-summary">
+            <div>
+              <p class="section-kicker" data-i18n="modified.kicker">Modified Macros</p>
+              <h2 data-i18n="modified.heading">Review Macro Updates</h2>
+            </div>
+            <span id="modified-selected-count" class="macro-selected-count">Selected: 0</span>
+          </summary>
+          <div id="modified"></div>
+        </details>
 
-      <div class="section-head">
-        <div>
-            <p class="section-kicker" data-i18n="additions.kicker">New Macros</p>
-            <h2 data-i18n="additions.heading">Review New Additions</h2>
-        </div>
-      </div>
-      <div id="new"></div>
+        <details class="macro-collapsible" open>
+          <summary class="section-head macro-collapsible-summary">
+            <div>
+              <p class="section-kicker" data-i18n="additions.kicker">New Macros</p>
+              <h2 data-i18n="additions.heading">Review New Additions</h2>
+            </div>
+            <span id="new-selected-count" class="macro-selected-count">Selected: 0</span>
+          </summary>
+          <div id="new"></div>
+        </details>
+      </details>
 
       <div class="button-row apply-row">
         <button

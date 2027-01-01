@@ -56,7 +56,8 @@
     "heading": "Alterações prontas para revisão",
     "modified": "Modificados",
     "new": "Novos",
-    "warnings": "Avisos"
+    "warnings": "Avisos",
+    "selectedCount": "Seleção: {count}"
   },
   "changes": {
     "kicker": "Alterações de macros",
