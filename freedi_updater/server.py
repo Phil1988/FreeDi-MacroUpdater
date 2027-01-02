@@ -125,7 +125,7 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
     if not isinstance(updates, list):
         raise ValueError("updates must be an array")
 
-    allowed_actions = {"update", "add", "skip"}
+    allowed_actions = {"update", "add", "skip", "merge"}
     validated_updates: list[ApplyUpdate] = []
     for idx, item in enumerate(updates):
         if not isinstance(item, dict):
@@ -136,7 +136,7 @@ def _validate_apply_payload(payload: dict[str, Any]) -> tuple[str, list[ApplyUpd
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"updates[{idx}].name must be a non-empty string")
         if not isinstance(action, str) or action not in allowed_actions:
-            raise ValueError(f"updates[{idx}].action must be one of: add, skip, update")
+            raise ValueError(f"updates[{idx}].action must be one of: add, merge, skip, update")
 
         validated_updates.append({"name": name, "action": action})
 

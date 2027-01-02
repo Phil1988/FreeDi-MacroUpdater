@@ -388,6 +388,19 @@ class ServerTests(unittest.TestCase):
         decoded = json.loads(body.decode("utf-8"))
         self.assertEqual(decoded["skipped"], 1)
 
+    def test_apply_accepts_merge_action(self):
+        payload = json.dumps({
+            "scan_id": "abc", "updates": [{"name": "TEST", "action": "merge"}]
+        }).encode("utf-8")
+        with patch("freedi_updater.server.service.apply", return_value={
+            "applied": 1, "skipped": 0, "backup": "backup.cfg"
+        }) as apply_call:
+            code, _ = self._call_app(self._make_post_environ("/api/apply", payload))
+        self.assertEqual(code, "200 OK")
+        apply_call.assert_called_once_with(
+            scan_id="abc", updates=[{"name": "TEST", "action": "merge"}]
+        )
+
     def test_reset_state_full_scan_endpoint(self):
         with patch(
             "freedi_updater.server.service.reset_state_and_scan",

@@ -546,6 +546,17 @@ select {
   font-weight: 600;
 }
 
+.merge-preview {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: rgba(9, 13, 18, 0.88);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .diff-viewer {
   margin-top: var(--gap-sm);
   border: 1px solid var(--border);

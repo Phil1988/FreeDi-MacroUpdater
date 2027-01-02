@@ -119,6 +119,10 @@
     "localModifiedBadge": "Modifiée localement",
     "ownEditHint": "Vous avez modifié cette macro, elle n'est donc pas cochée. Cochée : la nouvelle version de FreeDi remplace votre macro. Décochée : votre macro est conservée et la nouvelle version sera de nouveau proposée la prochaine fois.",
     "keepMine": "Garder ma macro et ne plus proposer cette nouvelle version",
+    "mergeOption": "Combiner : conserver mes modifications et ajouter les mises à jour de la nouvelle macro",
+    "mergeHint": "Seules les modifications textuelles non ambiguës et sans chevauchement peuvent être combinées. Vérifiez le résultat complet ; l'absence de conflit textuel ne garantit pas la sécurité.",
+    "mergePreview": "Macro combinée proposée",
+    "mergeDiff": "Modifications par rapport à ma macro actuelle",
     "version": "Version",
     "source": "Source"
   },

@@ -1145,11 +1145,12 @@ function createDiffLineRow(line) {
  * Build a collapsible diff section for a macro card.
  *
  * @param {string} diffText
+ * @param {string} [labelKey]
  * @returns {HTMLElement}
  */
-function createDiffDetails(diffText) {
+function createDiffDetails(diffText, labelKey = 'diff.reviewLink') {
   const details = createElement('details', 'diff-details');
-  const summary = createElement('summary', '', i18n.t('diff.reviewLink'));
+  const summary = createElement('summary', '', i18n.t(labelKey));
   details.appendChild(summary);
   details.appendChild(renderDiff(diffText));
   return details;
@@ -1222,9 +1223,10 @@ function createMacroCheckbox(type, macro) {
  *
  * @param {string} macroName
  * @param {HTMLInputElement} replaceCheckbox
+ * @param {HTMLInputElement | null} mergeCheckbox
  * @returns {HTMLElement}
  */
-function createKeepMineOption(macroName, replaceCheckbox) {
+function createKeepMineOption(macroName, replaceCheckbox, mergeCheckbox) {
   const option = createElement('label', 'macro-title macro-keep');
   const keep = createElement('input', 'macro-checkbox');
   keep.type = 'checkbox';
@@ -1232,6 +1234,9 @@ function createKeepMineOption(macroName, replaceCheckbox) {
   keep.addEventListener('change', () => {
     if (keep.checked) {
       replaceCheckbox.checked = false;
+      if (mergeCheckbox) {
+        mergeCheckbox.checked = false;
+      }
       appState.selected.set(macroName, 'skip');
     } else {
       appState.selected.delete(macroName);
@@ -1241,8 +1246,23 @@ function createKeepMineOption(macroName, replaceCheckbox) {
   replaceCheckbox.addEventListener('change', () => {
     if (replaceCheckbox.checked) {
       keep.checked = false;
+      if (mergeCheckbox) {
+        mergeCheckbox.checked = false;
+      }
     }
   });
+  if (mergeCheckbox) {
+    mergeCheckbox.addEventListener('change', () => {
+      if (mergeCheckbox.checked) {
+        replaceCheckbox.checked = false;
+        keep.checked = false;
+        appState.selected.set(macroName, 'merge');
+      } else {
+        appState.selected.delete(macroName);
+      }
+      updateSelectionCount();
+    });
+  }
   option.appendChild(keep);
   option.appendChild(createElement('span', '', i18n.t('macro.keepMine')));
   return option;
@@ -1316,7 +1336,7 @@ function createMacroHeader(type, macro, checkbox) {
  * Build one macro card, including diff details when present.
  *
  * @param {string} type
- * @param {{name: string, version?: string, path?: string, diff?: string, local_modified?: boolean}} macro
+ * @param {{name: string, version?: string, path?: string, diff?: string, local_modified?: boolean, merge_preview?: string, merge_diff?: string}} macro
  * @returns {HTMLElement}
  */
 function rowForMacro(type, macro) {
@@ -1325,7 +1345,27 @@ function rowForMacro(type, macro) {
   const head = createMacroHeader(type, macro, checkbox);
   row.appendChild(head);
   if (macro.local_modified) {
-    row.appendChild(createKeepMineOption(macro.name, checkbox));
+    const merge = macro.merge_preview ? createElement('input', 'macro-checkbox') : null;
+    if (merge) {
+      merge.type = 'checkbox';
+      merge.checked = false;
+    }
+    row.appendChild(createKeepMineOption(macro.name, checkbox, merge));
+    if (merge) {
+      const option = createElement('label', 'macro-title macro-keep');
+      option.appendChild(merge);
+      option.appendChild(createElement('span', '', i18n.t('macro.mergeOption')));
+      row.appendChild(option);
+      row.appendChild(createElement('p', 'macro-summary', i18n.t('macro.mergeHint')));
+      const preview = createElement('details', 'diff-details');
+      preview.open = true;
+      preview.appendChild(createElement('summary', '', i18n.t('macro.mergePreview')));
+      preview.appendChild(createElement('pre', 'merge-preview', macro.merge_preview));
+      row.appendChild(preview);
+      const mergeDiff = createDiffDetails(macro.merge_diff || '', 'macro.mergeDiff');
+      mergeDiff.setAttribute('open', '');
+      row.appendChild(mergeDiff);
+    }
   }
 
   // Always expose review details for updates, including version-only updates

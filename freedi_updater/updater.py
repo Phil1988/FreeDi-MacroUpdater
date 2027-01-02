@@ -22,7 +22,9 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,7 +50,12 @@ from .git_source import (
     iter_manifest_macros,
     write_temp_json,
 )
-from .macro_parser import parse_macros_from_cfg
+from .macro_parser import (
+    GCODE_MACRO_PATTERN,
+    SECTION_HEADER_PATTERN,
+    macro_key,
+    parse_macros_from_cfg,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,13 +66,26 @@ class CacheMetadataEntry(TypedDict):
     path: str
 
 
-class ScanCacheEntry(TypedDict):
+class ScanCacheOptional(TypedDict, total=False):
+    local_checksum: str
+    printer_model: str
+    repo: str
+    paths: dict[str, str]
+    merge_candidates: dict[str, str]
+
+
+class ScanCacheEntry(ScanCacheOptional):
     created_at: float
     sections: dict[str, str]
     versions: dict[str, str]
 
 
-class MacroStateEntry(TypedDict):
+class MacroStateOptional(TypedDict, total=False):
+    base: dict[str, str]
+    installed_locally_modified: bool
+
+
+class MacroStateEntry(MacroStateOptional):
     installed_version: str
     skipped_version: str
     installed_checksum_sha256: str
@@ -87,6 +107,7 @@ class UpdaterService:
 
     def __init__(self, paths: RuntimePaths):
         self.paths = paths
+        self._write_lock = threading.RLock()
         self._scan_cache: dict[str, ScanCacheEntry] = {}
         self._app_version = self._detect_app_version()
         self._makro_updates_repo, self._backup_dir = self._resolve_updater_settings()
@@ -121,6 +142,10 @@ class UpdaterService:
         return str(self._backup_dir)
 
     def set_makro_updates_repo(self, repo_url: str) -> str:
+        with self._write_lock:
+            return self._set_makro_updates_repo(repo_url)
+
+    def _set_makro_updates_repo(self, repo_url: str) -> str:
         config_path = resolve_macro_updater_config_path(self.paths)
         try:
             resolved = write_makro_updates_repo_to_updater_config(config_path, repo_url)
@@ -285,6 +310,146 @@ class UpdaterService:
         lines = text.replace("\r\n", "\n").split("\n")
         filtered = [line for line in lines if not cls._is_comment_line(line)]
         return "\n".join(line.rstrip() for line in filtered).strip() + "\n"
+
+    @staticmethod
+    def _section_parts(text: str, name: str) -> tuple[list[str], list[str]] | None:
+        lines = text.replace("\r\n", "\n").splitlines()
+        sections = parse_macros_from_cfg("\n".join(lines) + "\n")
+        if len(sections) != 1 or name not in sections:
+            return None
+        section = sections[name]
+        if section.start_line != 0 or section.end_line != len(lines) - 1:
+            return None
+        header = next((i for i, line in enumerate(lines) if not line.startswith("#")), len(lines))
+        if header == len(lines):
+            return None
+        return lines[:header], lines[header:]
+
+    @staticmethod
+    def _macro_occurrences(content: str, name: str) -> int:
+        count = 0
+        for line in content.splitlines():
+            header = SECTION_HEADER_PATTERN.match(line.strip())
+            macro = GCODE_MACRO_PATTERN.match(header.group(1)) if header else None
+            if macro and macro_key(macro.group(1).lower(), macro.group(2).strip()) == name:
+                count += 1
+        return count
+
+    @staticmethod
+    def _merge_edits(
+        base: list[str], variant: list[str]
+    ) -> list[tuple[int, int, list[str]]] | None:
+        counts = Counter(base)
+        edits: list[tuple[int, int, list[str]]] = []
+        matcher = difflib.SequenceMatcher(None, base, variant, autojunk=False)
+        for tag, start, end, new_start, new_end in matcher.get_opcodes():
+            if tag == "equal":
+                continue
+            removed = base[start:end]
+            added = variant[new_start:new_end]
+            # Repeated or moved base lines can make the chosen diff alignment ambiguous.
+            if any(counts[line] > 1 for line in removed):
+                return None
+            if any(line in counts and line not in removed for line in added):
+                return None
+            if start == end:
+                before = base[start - 1] if start else None
+                after = base[start] if start < len(base) else None
+                if sum(
+                    (base[index - 1] if index else None) == before
+                    and (base[index] if index < len(base) else None) == after
+                    for index in range(len(base) + 1)
+                ) != 1:
+                    return None
+            if any(
+                "{%" in line or "%}" in line or "{#" in line or "#}" in line
+                or (line.startswith("#") and (
+                    re.match(r"^#{10,}\s*$", line) or "{{" in line
+                ))
+                for line in removed + added
+            ):
+                return None
+            edits.append((start, end, added))
+        return edits
+
+    @classmethod
+    def _merge_candidate(
+        cls, name: str, base: str, local: str, remote: str
+    ) -> str | None:
+        """Combine unambiguous, non-overlapping line edits against a verified base."""
+        base_parts = cls._section_parts(base, name)
+        local_parts = cls._section_parts(local, name)
+        remote_parts = cls._section_parts(remote, name)
+        if base_parts is None or local_parts is None or remote_parts is None:
+            return None
+        if local_parts[1][0] != base_parts[1][0] or remote_parts[1][0] != base_parts[1][0]:
+            return None
+        base_comments, base_body = base_parts
+        local_comments, local_body = local_parts
+        remote_comments, remote_body = remote_parts
+        base_lines = base_comments + base_body
+
+        def added_lines(lines: list[str]) -> set[str]:
+            matcher = difflib.SequenceMatcher(None, base_lines, lines, autojunk=False)
+            return {
+                " ".join(line.split()).casefold()
+                for tag, _, _, start, end in matcher.get_opcodes()
+                if tag != "equal"
+                for line in lines[start:end]
+                if line.strip()
+            }
+
+        if added_lines(local_comments + local_body) & added_lines(remote_comments + remote_body):
+            return None
+        additions = local_comments[len(base_comments):]
+        if (
+            local_body == base_body
+            and remote_comments == base_comments
+            and local_comments[:len(base_comments)] == base_comments
+            and additions
+            and all(
+                line.startswith("#")
+                and not re.match(r"^#{10,}\s*$", line)
+                and not any(delimiter in line for delimiter in ("{{", "{%", "{#"))
+                and line not in base_comments
+                for line in additions
+            )
+        ):
+            candidate = "\n".join(remote_comments + additions + remote_body) + "\n"
+            return candidate if cls._section_parts(candidate, name) is not None else None
+        local_edits = cls._merge_edits(base_lines, local_parts[0] + local_parts[1])
+        remote_edits = cls._merge_edits(base_lines, remote_parts[0] + remote_parts[1])
+        if not local_edits or remote_edits is None:
+            return None
+        # Touching boundaries are conflicts too, including insertions at the same position.
+        if any(
+            local_start <= remote_end and remote_start <= local_end
+            for local_start, local_end, _ in local_edits
+            for remote_start, remote_end, _ in remote_edits
+        ):
+            return None
+        result: list[str] = []
+        cursor = 0
+        for start, end, replacement in sorted(local_edits + remote_edits):
+            result.extend(base_lines[cursor:start])
+            result.extend(replacement)
+            cursor = end
+        result.extend(base_lines[cursor:])
+        candidate = "\n".join(result) + "\n"
+        parts = cls._section_parts(candidate, name)
+        if parts is None:
+            return None
+        options: set[str] = set()
+        for line in parts[1][1:]:
+            if not line or line[0].isspace() or line.startswith("#"):
+                continue
+            option = re.match(r"([^:=]+)\s*[:=]", line)
+            if option:
+                key = option.group(1).strip().lower()
+                if key in options:
+                    return None
+                options.add(key)
+        return candidate
 
     @classmethod
     def _merge_remote_with_local_comments(cls, local_text: str, remote_text: str) -> str:
@@ -495,6 +660,16 @@ class UpdaterService:
                 "skipped_version": skipped_version,
                 "installed_checksum_sha256": installed_checksum_sha256,
             }
+            if raw_entry.get("installed_locally_modified") is True:
+                normalized[macro_name]["installed_locally_modified"] = True
+            base = raw_entry.get("base")
+            if isinstance(base, dict) and all(
+                isinstance(base.get(key), str) and base[key]
+                for key in ("text", "checksum", "model", "repo", "path")
+            ):
+                normalized[macro_name]["base"] = {
+                    key: base[key] for key in ("text", "checksum", "model", "repo", "path")
+                }
 
         return normalized
 
@@ -516,7 +691,29 @@ class UpdaterService:
         payload = {
             "macros": state,
         }
-        state_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        self._atomic_write(state_path, json.dumps(payload, indent=2, sort_keys=True))
+
+    @classmethod
+    def _merge_base(
+        cls, state: MacroStateEntry | None, model: str, repo: str, path: str
+    ) -> str | None:
+        base = state.get("base") if state else None
+        if not base or any(base.get(key) != value for key, value in (
+            ("model", model), ("repo", repo), ("path", path)
+        )):
+            return None
+        text = base.get("text", "")
+        return text if text and base.get("checksum") == cls._sha256(text) else None
+
+    @classmethod
+    def _new_merge_base(cls, text: str, model: str, repo: str, path: str) -> dict[str, str]:
+        return {
+            "text": text,
+            "checksum": cls._sha256(text),
+            "model": model,
+            "repo": repo,
+            "path": path,
+        }
 
     def reset_macro_state(self) -> None:
         """Reset persisted macro install/skip/checksum state.
@@ -525,13 +722,14 @@ class UpdaterService:
         therefore performs a full update check.
         """
 
-        self._save_macro_state({})
+        with self._write_lock:
+            self._save_macro_state({})
 
     def reset_state_and_scan(self) -> ScanResult:
         """Reset local macro state and immediately perform a full scan."""
-
-        self.reset_macro_state()
-        return self.scan()
+        with self._write_lock:
+            self.reset_macro_state()
+            return self.scan()
 
     @staticmethod
     def _get_state_versions(
@@ -814,7 +1012,10 @@ class UpdaterService:
 
     def restore_backup(self, backup_name: str) -> dict[str, Any]:
         """Restore a named backup and capture a safety snapshot of the current file."""
+        with self._write_lock:
+            return self._restore_backup(backup_name)
 
+    def _restore_backup(self, backup_name: str) -> dict[str, Any]:
         if not isinstance(backup_name, str) or not backup_name.strip():
             raise ValueError("backup_name must be a non-empty string")
         if "/" in backup_name or "\\" in backup_name:
@@ -836,6 +1037,34 @@ class UpdaterService:
         restore_content = backup_path.read_text(encoding="utf-8")
 
         safety_backup = self._create_backup(current_content)
+        state_path = self._macro_state_path()
+        try:
+            state_text = state_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            state = {}
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"Could not read macro state before restore: {exc}") from exc
+        else:
+            try:
+                state = self._normalize_macro_state(json.loads(state_text))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Could not read macro state before restore: {exc}") from exc
+        if any("base" in entry for entry in state.values()):
+            for entry in state.values():
+                base = entry.get("base")
+                installed_checksum = entry["installed_checksum_sha256"]
+                if (
+                    base
+                    and base["checksum"] == self._sha256(base["text"])
+                    and installed_checksum
+                    and installed_checksum != base["checksum"]
+                ):
+                    entry["installed_locally_modified"] = True
+                entry.pop("base", None)
+            try:
+                self._save_macro_state(state)
+            except OSError as exc:
+                raise ValueError(f"Could not clear merge bases before restore: {exc}") from exc
         self._atomic_write(self.paths.macros_cfg, restore_content)
 
         return {
@@ -849,7 +1078,10 @@ class UpdaterService:
         The scan result stores normalized remote section text in memory so the subsequent
         apply step can operate on exactly the reviewed data.
         """
+        with self._write_lock:
+            return self._scan()
 
+    def _scan(self) -> ScanResult:
         self.cleanup_temp_cache()
         self.cleanup_scan_cache(max_entries=20, ttl_minutes=30)
         printer_model = read_printer_model(self.paths.freedi_cfg)
@@ -872,6 +1104,8 @@ class UpdaterService:
         warnings: list[dict[str, Any]] = []
         remote_section_cache: dict[str, str] = {}
         remote_version_cache: dict[str, str] = {}
+        remote_path_cache: dict[str, str] = {}
+        merge_candidates: dict[str, str] = {}
         download_dir = self.paths.temp_dir / printer_model
         download_dir.mkdir(parents=True, exist_ok=True)
         metadata = self._load_cache_metadata(download_dir)
@@ -886,6 +1120,9 @@ class UpdaterService:
                 warnings.append(self._needs_freedi_payload(manifest_macro))
                 continue
             local_entry = local_macros.get(name)
+            base_text = self._merge_base(
+                macro_state.get(name), printer_model, self._makro_updates_repo, manifest_macro.path
+            )
             installed_version, skipped_version, installed_checksum_sha256 = (
                 self._get_state_versions(macro_state, name)
             )
@@ -910,6 +1147,24 @@ class UpdaterService:
                     is_locally_modified = self._differs_from_official(
                         manifest_macro, local_checksum_sha256
                     )
+                if (
+                    not is_locally_modified
+                    and target_version != installed_version
+                    and installed_checksum_sha256 == local_checksum_sha256
+                    and (
+                        macro_state.get(name, {}).get("installed_locally_modified", False)
+                        or (
+                            base_text is not None
+                            and self._sha256(self._normalize_macro_text(base_text))
+                            != local_checksum_sha256
+                        )
+                    )
+                    and (
+                        manifest_macro.previous_checksums is None
+                        or self._differs_from_official(manifest_macro, local_checksum_sha256)
+                    )
+                ):
+                    is_locally_modified = True
 
             # The saved version only counts while the text is still the one it was saved for.
             text_replaced = (
@@ -948,6 +1203,21 @@ class UpdaterService:
             }
 
             if local_entry is not None:
+                candidate = (
+                    self._merge_candidate(name, base_text, local_entry.text, remote_text)
+                    if (
+                        base_text is not None
+                        and local_checksum_sha256 not in {
+                            manifest_macro.checksum_sha256,
+                            *(manifest_macro.previous_checksums or ()),
+                        }
+                        and self._macro_occurrences(local_content, name) == 1
+                    )
+                    else None
+                )
+                if candidate is not None:
+                    merge_candidates[name] = candidate
+                    is_locally_modified = True
                 diff = self._macro_diff(name, local_entry.text, remote_text)
                 if not diff and not is_locally_modified:
                     current = macro_state.get(
@@ -962,21 +1232,34 @@ class UpdaterService:
                     skipped_current = str(current.get("skipped_version", "") or "")
                     checksum_current = str(current.get("installed_checksum_sha256", "") or "")
                     remote_checksum = self._sha256(remote_text)
+                    matches_remote = (
+                        local_entry.text.replace("\r\n", "\n").rstrip("\n")
+                        == remote_text.rstrip("\n")
+                    )
+                    new_base = self._new_merge_base(
+                        remote_text, printer_model, self._makro_updates_repo, manifest_macro.path
+                    )
                     if (
                         installed_current != manifest_macro.version
                         or skipped_current
                         or checksum_current != remote_checksum
+                        or (matches_remote and current.get("base") != new_base)
                     ):
-                        macro_state[name] = {
+                        current.update({
                             "installed_version": manifest_macro.version,
                             "skipped_version": "",
                             "installed_checksum_sha256": remote_checksum,
-                        }
+                        })
+                        current.pop("installed_locally_modified", None)
+                        if matches_remote:
+                            current["base"] = new_base
+                        macro_state[name] = current
                         macro_state_changed = True
                     continue
 
             remote_section_cache[name] = remote_text
             remote_version_cache[name] = manifest_macro.version
+            remote_path_cache[name] = manifest_macro.path
 
             self._append_scan_entry(
                 manifest_macro,
@@ -986,6 +1269,14 @@ class UpdaterService:
                 modified,
                 new_macros,
             )
+            if local_entry is not None and name in merge_candidates:
+                modified[-1]["merge_preview"] = merge_candidates[name]
+                modified[-1]["merge_diff"] = "".join(difflib.unified_diff(
+                    local_entry.text.splitlines(keepends=True),
+                    merge_candidates[name].splitlines(keepends=True),
+                    fromfile=f"local/{name}",
+                    tofile=f"merged/{name}",
+                ))
 
         self._save_cache_metadata(download_dir, refreshed_metadata)
         if macro_state_changed:
@@ -995,6 +1286,11 @@ class UpdaterService:
             "created_at": time.time(),
             "sections": remote_section_cache,
             "versions": remote_version_cache,
+            "paths": remote_path_cache,
+            "printer_model": printer_model,
+            "repo": self._makro_updates_repo,
+            "local_checksum": self._sha256(local_content),
+            "merge_candidates": merge_candidates,
         }
         return ScanResult(
             scan_id=scan_id,
@@ -1010,14 +1306,19 @@ class UpdaterService:
         Updates replace existing macro sections in place or append new sections. A backup is
         always created before the rewritten file is committed.
         """
+        with self._write_lock:
+            return self._apply(scan_id, updates)
 
+    def _apply(self, scan_id: str, updates: list[dict[str, str]]) -> dict[str, Any]:
+        if any(item.get("action") == "merge" for item in updates):
+            self.cleanup_scan_cache()
         if scan_id not in self._scan_cache:
             raise ValueError("scan_id not found. Run scan again.")
 
         selected_names = {
             item["name"]
             for item in updates
-            if item.get("action") in {"update", "add"} and item.get("name")
+            if item.get("action") in {"update", "add", "merge"} and item.get("name")
         }
         selected_skips = {
             item["name"]
@@ -1027,6 +1328,9 @@ class UpdaterService:
         if not selected_names and not selected_skips:
             return {"applied": 0, "skipped": 0, "backup": None}
 
+        merge_names = {item["name"] for item in updates if item.get("action") == "merge"}
+        if merge_names and len({item.get("name") for item in updates}) != len(updates):
+            raise ValueError("Duplicate macro actions are not allowed when merging.")
         backup_path: str | None = None
         applied_count = 0
         skipped_count = 0
@@ -1036,7 +1340,34 @@ class UpdaterService:
                 current_macros = parse_macros_from_cfg(original_content)
                 lines = original_content.splitlines(keepends=True)
 
-                remote_cache = self._scan_cache[scan_id]["sections"]
+                scan_cache = self._scan_cache[scan_id]
+                remote_cache = scan_cache["sections"]
+                if merge_names:
+                    if (
+                        scan_cache.get("local_checksum") != self._sha256(original_content)
+                        or scan_cache.get("repo") != self._makro_updates_repo
+                        or scan_cache.get("printer_model")
+                        != read_printer_model(self.paths.freedi_cfg)
+                    ):
+                        raise ValueError("Merge preview is stale. Run scan again.")
+                    state = self._load_macro_state()
+                    for name in merge_names:
+                        section = current_macros.get(name)
+                        base = self._merge_base(
+                            state.get(name),
+                            scan_cache.get("printer_model", ""),
+                            scan_cache.get("repo", ""),
+                            scan_cache.get("paths", {}).get(name, ""),
+                        )
+                        remote = remote_cache.get(name)
+                        candidate = scan_cache.get("merge_candidates", {}).get(name)
+                        if (
+                            section is None or base is None or not remote or not candidate
+                            or self._macro_occurrences(original_content, name) != 1
+                            or self._merge_candidate(name, base, section.text, remote)
+                            != candidate
+                        ):
+                            raise ValueError(f"Merge is unavailable for {name}. Run scan again.")
                 replacements: list[tuple[int, int, str]] = []
                 appends: list[str] = []
 
@@ -1051,9 +1382,12 @@ class UpdaterService:
                             remote_text if remote_text.endswith("\n") else f"{remote_text}\n"
                         )
                     else:
-                        preserved = self._merge_remote_with_local_comments(
-                            local_section.text,
-                            remote_text,
+                        preserved = (
+                            scan_cache.get("merge_candidates", {})[name]
+                            if name in merge_names
+                            else self._merge_remote_with_local_comments(
+                                local_section.text, remote_text
+                            )
                         )
                         replacements.append(
                             (local_section.start_line, local_section.end_line, preserved)
@@ -1071,9 +1405,28 @@ class UpdaterService:
                     appended_text = "\n".join(text.strip("\n") for text in appends)
                     merged = merged.rstrip("\n") + "\n\n" + appended_text + "\n"
                 merged = self._ensure_blank_line_between_macros(merged)
+                if merge_names:
+                    final_sections = parse_macros_from_cfg(merged)
+                    for name in merge_names:
+                        section = final_sections.get(name)
+                        candidate = scan_cache.get("merge_candidates", {}).get(name, "")
+                        if (
+                            section is None
+                            or self._macro_occurrences(merged, name) != 1
+                            or section.text.rstrip("\n") != candidate.rstrip("\n")
+                        ):
+                            raise ValueError(f"Merge preview changed for {name}. Run scan again.")
 
                 backup_path = self._create_backup(original_content)
-                self._atomic_write(self.paths.macros_cfg, merged)
+                if merge_names and (
+                    self.paths.macros_cfg.read_text(encoding="utf-8") != original_content
+                    or scan_cache.get("repo") != self._makro_updates_repo
+                    or scan_cache.get("printer_model") != read_printer_model(self.paths.freedi_cfg)
+                ):
+                    raise ValueError("Merge preview is stale. Run scan again.")
+                self._atomic_write(
+                    self.paths.macros_cfg, merged, original_content if merge_names else None
+                )
                 applied_count = len(replacements) + len(appends)
 
             state = self._load_macro_state()
@@ -1083,7 +1436,7 @@ class UpdaterService:
                 action = item.get("action")
                 if not isinstance(item_name, str) or not item_name:
                     continue
-                if action not in {"update", "add", "skip"}:
+                if action not in {"update", "add", "merge", "skip"}:
                     continue
 
                 target_version = version_cache.get(item_name, "")
@@ -1102,21 +1455,22 @@ class UpdaterService:
                 skipped_version = str(current.get("skipped_version", "") or "")
                 installed_checksum = str(current.get("installed_checksum_sha256", "") or "")
 
-                if action in {"update", "add"}:
-                    state[item_name] = {
+                if action in {"update", "add", "merge"}:
+                    current.update({
                         "installed_version": target_version,
                         "skipped_version": (
                             "" if skipped_version == target_version else skipped_version
                         ),
                         "installed_checksum_sha256": installed_checksum,
-                    }
+                    })
                 else:
-                    state[item_name] = {
+                    current.update({
                         "installed_version": installed_version,
                         "skipped_version": target_version,
                         "installed_checksum_sha256": installed_checksum,
-                    }
+                    })
                     skipped_count += 1
+                state[item_name] = current
 
             if selected_names:
                 updated_content = self.paths.macros_cfg.read_text(encoding="utf-8")
@@ -1140,13 +1494,28 @@ class UpdaterService:
                         },
                     )
                     skipped_version = str(current.get("skipped_version", "") or "")
-                    state[name] = {
+                    current.update({
                         "installed_version": target_version,
                         "skipped_version": (
                             "" if skipped_version == target_version else skipped_version
                         ),
                         "installed_checksum_sha256": checksum,
-                    }
+                    })
+                    scan_cache = self._scan_cache[scan_id]
+                    remote = scan_cache["sections"].get(name, "")
+                    model = scan_cache.get("printer_model", "")
+                    repo = scan_cache.get("repo", "")
+                    path = scan_cache.get("paths", {}).get(name, "")
+                    if remote and model and repo and path:
+                        current["base"] = self._new_merge_base(remote, model, repo, path)
+                    else:
+                        current.pop("base", None)
+                    if remote:
+                        if checksum != self._sha256(self._normalize_macro_text(remote)):
+                            current["installed_locally_modified"] = True
+                        else:
+                            current.pop("installed_locally_modified", None)
+                    state[name] = current
 
             self._save_macro_state(state)
         except OSError as exc:
@@ -1164,7 +1533,10 @@ class UpdaterService:
 
     def cleanup_scan_cache(self, max_entries: int = 20, ttl_minutes: int = 30) -> dict[str, int]:
         """Drop expired or excess in-memory scan entries."""
+        with self._write_lock:
+            return self._cleanup_scan_cache(max_entries, ttl_minutes)
 
+    def _cleanup_scan_cache(self, max_entries: int, ttl_minutes: int) -> dict[str, int]:
         cutoff = time.time() - (ttl_minutes * 60)
         removed = 0
 
@@ -1248,7 +1620,7 @@ class UpdaterService:
         }
 
     @staticmethod
-    def _atomic_write(path: Path, content: str) -> None:
+    def _atomic_write(path: Path, content: str, expected_content: str | None = None) -> None:
         """Write a file via a temporary sibling and replace it atomically on success."""
 
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1265,6 +1637,12 @@ class UpdaterService:
                 temp_file.write(content)
                 temp_file.flush()
                 os.fsync(temp_file.fileno())
+
+            if (
+                expected_content is not None
+                and path.read_text(encoding="utf-8") != expected_content
+            ):
+                raise ValueError("Merge preview is stale. Run scan again.")
 
             # The temporary file is 0600; keep the mode the user's file had.
             if path.exists():

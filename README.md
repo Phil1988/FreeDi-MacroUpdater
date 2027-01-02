@@ -13,6 +13,7 @@ Written by Jürgen Herrmann ([Shadowrom2020](https://github.com/Shadowrom2020)),
 - Fetches matching model-specific macro updates from the configured GitHub repository (default: `Phil1988/FreeDi-Macro-Updates`)
 - Compares local `macros.cfg` against remote macros
 - Lets you apply only selected macro updates
+- Offers an opt-in, reviewed Combine option for eligible local macro changes
 - Supports skipping individual macro versions and persists those skip decisions
 - Provides a "Reset State & Full Update" action to clear local install/skip state and re-list all available updates
 - Shows current printer state via Moonraker (proxied by backend)
@@ -105,6 +106,26 @@ Server listens on `127.0.0.1:8000` only, because the API has no login. nginx for
 
 - UI on the same machine: `http://127.0.0.1:8000/`
 - API status: `http://127.0.0.1:8000/api/status`
+
+### Combining local changes
+
+Combine uses a verified upstream base for the same model, repository and macro path
+to merge non-overlapping, unambiguous local and incoming text changes, including
+executable macro lines. The general merge rejects overlapping or adjacent edits,
+ambiguous repeated lines, lines added by both sides, changes to template control directives,
+duplicate options, and changed macro headers. Appended description comments can still be
+preserved when the upstream body changes, provided the upstream description is unchanged.
+The complete candidate and its changes are shown before selection. Combined local changes
+remain marked as locally modified when a later version is offered.
+Existing installations acquire a base when an exact upstream match is checked or a
+version is installed; older versions cannot be reconstructed from their checksums.
+Resetting state or restoring a backup removes stored bases. A scan that verifies an exact
+upstream match, or an installation, can establish a new base.
+
+**Textual compatibility does not guarantee valid or safe printer behavior.** Review
+the entire combined macro before applying it. The updater rejects changed snapshots
+before writing and coordinates writes within its service process, but cannot lock out
+external editors that do not cooperate. Avoid editing `macros.cfg` while applying an update.
 
 ## API Endpoints
 

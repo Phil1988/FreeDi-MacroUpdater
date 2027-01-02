@@ -144,3 +144,19 @@ class WebSelectionTest(unittest.TestCase):
         self.assertIn("macro.addHint", self.page["freshTexts"])
         self.assertNotIn("macro.selectionHint", self.page["freshTexts"])
         self.assertEqual(self.page["freshUnticked"]["updates"]["fresh"], "skip")
+
+    def test_merge_requires_selection_and_shows_preview(self) -> None:
+        self.assertEqual(self.page["mergeInitial"]["checked"], [False, False, False])
+        self.assertEqual(self.page["mergeInitial"]["updates"], {})
+        self.assertIn("macro.mergeHint", self.page["mergeTexts"])
+        self.assertIn("# my note\n[gcode_macro mergeable]\n", self.page["mergeTexts"])
+        self.assertEqual(self.page["mergeSelected"]["updates"], {"mergeable": "merge"})
+        self.assertEqual(self.page["mergeSelected"]["count"], "1")
+        self.assertEqual(self.page["mergeDeselected"]["updates"], {})
+
+    def test_merge_replace_and_keep_are_mutually_exclusive(self) -> None:
+        self.assertEqual(self.page["keepAfterMerge"]["checked"], [False, True, False])
+        self.assertEqual(self.page["keepAfterMerge"]["updates"], {"mergeable": "skip"})
+        self.assertEqual(self.page["mergeAfterKeep"]["checked"], [False, False, True])
+        self.assertEqual(self.page["replaceAfterMerge"]["checked"], [True, False, False])
+        self.assertEqual(self.page["replaceAfterMerge"]["updates"], {"mergeable": "update"})

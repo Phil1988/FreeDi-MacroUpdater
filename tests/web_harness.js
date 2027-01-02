@@ -82,6 +82,40 @@ function texts(node) {
   return [node.textContent].concat(...node.children.map(texts)).filter(Boolean);
 }
 
+function exerciseMerge() {
+  vm.runInContext(
+    `renderScanResults({ scanId: 'merge-scan', additions: [], warnings: [], modified: [
+       { name: 'mergeable', version: '2', local_modified: true,
+         merge_preview: '# my note\\n[gcode_macro mergeable]\\n', merge_diff: '+new' },
+     ] })`,
+    context
+  );
+  const [mergeable] = document.getElementById('modified').children;
+  const [mergeReplace, mergeKeep, mergeOption] = checkboxes(mergeable);
+  const mergeState = () => ({
+    updates: Object.fromEntries(
+      vm.runInContext('getSelectedUpdates()', context).map((item) => [item.name, item.action])
+    ),
+    count: document.getElementById('selected-count').textContent,
+    checked: checkboxes(mergeable).map((box) => Boolean(box.checked)),
+  });
+  const result = { mergeInitial: mergeState(), mergeTexts: texts(mergeable) };
+  click(mergeOption);
+  result.mergeSelected = mergeState();
+  click(mergeKeep);
+  result.keepAfterMerge = mergeState();
+  click(mergeOption);
+  result.mergeAfterKeep = mergeState();
+  click(mergeReplace);
+  result.replaceAfterMerge = mergeState();
+  click(mergeOption);
+  click(mergeOption);
+  result.mergeDeselected = mergeState();
+  return result;
+}
+
+const mergeResult = exerciseMerge();
+
 function click(box) {
   box.checked = !box.checked;
   for (const listener of box.listeners.change || []) {
@@ -116,6 +150,7 @@ const state = () => ({
 });
 
 const result = {
+  ...mergeResult,
   officialTexts: texts(official),
   ownTexts: texts(own),
   freshTexts: texts(fresh),

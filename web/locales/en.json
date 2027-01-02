@@ -119,6 +119,10 @@
     "localModifiedBadge": "Locally modified",
     "ownEditHint": "You changed this macro yourself so it is not ticked. Ticked: the new version from FreeDi replaces your macro. Not ticked: your macro stays and the new version is offered again next time.",
     "keepMine": "Keep my macro and do not offer this new version again",
+    "mergeOption": "Combine: keep my changes and add updates from the new macro",
+    "mergeHint": "Only non-overlapping, unambiguous text changes can be combined. Review the complete result; no text conflict does not guarantee safe printer behavior.",
+    "mergePreview": "Proposed combined macro",
+    "mergeDiff": "Changes from your current macro",
     "version": "Version",
     "source": "Source"
   },

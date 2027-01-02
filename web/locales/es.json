@@ -119,6 +119,10 @@
     "localModifiedBadge": "Modificada localmente",
     "ownEditHint": "Has cambiado esta macro, por eso no está marcada. Marcada: la nueva versión de FreeDi reemplaza tu macro. Sin marcar: tu macro se conserva y la nueva versión se ofrecerá otra vez la próxima vez.",
     "keepMine": "Conservar mi macro y no volver a ofrecer esta nueva versión",
+    "mergeOption": "Combinar: conservar mis cambios y añadir las actualizaciones de la nueva macro",
+    "mergeHint": "Solo se pueden combinar cambios de texto inequívocos que no se solapen. Revise el resultado completo; la ausencia de conflictos de texto no garantiza un funcionamiento seguro.",
+    "mergePreview": "Macro combinada propuesta",
+    "mergeDiff": "Cambios respecto a mi macro actual",
     "version": "Versión",
     "source": "Fuente"
   },

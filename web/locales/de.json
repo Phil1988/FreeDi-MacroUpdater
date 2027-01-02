@@ -119,6 +119,10 @@
     "localModifiedBadge": "Lokal geändert",
     "ownEditHint": "Du hast dieses Makro selbst geändert, deshalb ist es nicht angehakt. Mit Haken: Die neue Version von FreeDi ersetzt dein Makro. Ohne Haken: Dein Makro bleibt und die neue Version wird beim nächsten Mal wieder angeboten.",
     "keepMine": "Mein Makro behalten und diese neue Version nicht mehr anbieten",
+    "mergeOption": "Kombinieren: Meine Änderungen behalten und Aktualisierungen aus dem neuen Makro hinzufügen",
+    "mergeHint": "Nur eindeutige, nicht überlappende Textänderungen können kombiniert werden. Gesamtes Ergebnis prüfen; kein Textkonflikt garantiert keinen sicheren Druckerbetrieb.",
+    "mergePreview": "Vorgeschlagenes kombiniertes Makro",
+    "mergeDiff": "Änderungen gegenüber meinem aktuellen Makro",
     "version": "Version",
     "source": "Quelle"
   },
