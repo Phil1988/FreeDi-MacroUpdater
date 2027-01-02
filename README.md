@@ -19,6 +19,8 @@ Written by Jürgen Herrmann ([Shadowrom2020](https://github.com/Shadowrom2020)),
 - Creates backups before every apply and supports restore from UI
 - Triggers a best-effort Klipper restart after apply, then re-polls printer state and refreshes the UI
 - Provides cache cleanup from UI
+- Lets you collapse the macro changes and modified/new sections while retaining selections and viewing selected counts
+- Clears the reviewed macro lists and counts after a successful apply; scan again to review remaining changes
 - Runs as a systemd service and mounts in nginx at `/freedi-macros/`
 
 ## Requirements

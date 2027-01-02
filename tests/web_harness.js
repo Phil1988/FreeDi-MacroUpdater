@@ -44,6 +44,9 @@ class FakeElement {
   querySelector() {
     return new FakeElement();
   }
+  querySelectorAll(selector) {
+    return selector === 'input' ? checkboxes(this) : [];
+  }
 }
 
 const byId = new Map();
@@ -61,7 +64,7 @@ const document = {
   addEventListener() {},
 };
 const i18n = {
-  t: (key) => key,
+  t: (key, vars) => (key === 'summary.selectedCount' ? String(vars.count) : key),
   init: () => new Promise(() => {}), // the page's start-up requests never run
 };
 const window = { location: { pathname: '/', href: 'http://localhost/' }, URL, i18n };
@@ -86,21 +89,29 @@ function click(box) {
   }
 }
 
-vm.runInContext(
-  `renderScanResults({ scanId: 's', additions: [{ name: 'fresh', version: '2' }], warnings: [], modified: [
-     { name: 'official', version: '2', diff: '' },
-     { name: 'own', version: '2', diff: '', local_modified: true },
-   ] })`,
-  context
-);
+function renderFixture() {
+  vm.runInContext(
+    `renderScanResults({ scanId: 's', additions: [{ name: 'fresh', version: '2' }], warnings: [], modified: [
+       { name: 'official', version: '2', diff: '' },
+       { name: 'own', version: '2', diff: '', local_modified: true },
+     ] })`,
+    context
+  );
+}
+renderFixture();
 
-const [official, own] = context.document.getElementById('modified').children;
-const [fresh] = context.document.getElementById('new').children;
+let [official, own] = context.document.getElementById('modified').children;
+let [fresh] = context.document.getElementById('new').children;
 const state = () => ({
   updates: Object.fromEntries(
     vm.runInContext('getSelectedUpdates()', context).map((item) => [item.name, item.action])
   ),
   count: document.getElementById('selected-count').textContent,
+  sectionCounts: [
+    document.getElementById('changes-selected-count').textContent,
+    document.getElementById('modified-selected-count').textContent,
+    document.getElementById('new-selected-count').textContent,
+  ],
   checked: checkboxes(own).map((box) => Boolean(box.checked)),
 });
 
@@ -127,9 +138,94 @@ if (keep) {
   click(keep);
   result.keepUnticked = state();
 }
+
+vm.runInContext('invalidateScan()', context);
+result.invalidated = {
+  state: state(),
+  officialChecked: checkboxes(official)[0].checked,
+  freshChecked: checkboxes(fresh)[0].checked,
+};
+vm.runInContext(
+  `renderScanResults({ scanId: 'next', additions: [], warnings: [], modified: [
+     { name: 'other', version: '3', diff: '' }
+   ] })`,
+  context
+);
+result.rescanCounts = state().sectionCounts;
+vm.runInContext(
+  `renderScanResults({ scanId: 'empty', additions: [], warnings: [], modified: [] })`,
+  context
+);
+result.emptyRescan = state();
+vm.runInContext('resetScanResults()', context);
+result.errorCounts = state().sectionCounts;
+
+renderFixture();
+[official, own] = context.document.getElementById('modified').children;
+[fresh] = context.document.getElementById('new').children;
 click(checkboxes(official)[0]);
 result.officialUnticked = state();
 click(checkboxes(fresh)[0]);
 result.freshUnticked = state();
 
-process.stdout.write(JSON.stringify(result));
+async function exerciseApply() {
+  let scheduled;
+  let reloaded = false;
+  window.setTimeout = (callback) => {
+    scheduled = callback;
+    return 1;
+  };
+  window.clearTimeout = () => {};
+  window.location.reload = () => { reloaded = true; };
+  context.applyResponse = { response: { ok: true }, data: { applied: 2 } };
+  context.refreshes = [];
+  vm.runInContext(`
+    ensureBackendReachable = async () => {};
+    fetchJson = async () => applyResponse;
+    triggerKlipperRestartBestEffort = async () => {};
+    loadPrinterStatus = async () => {};
+    refreshRuntimeConfig = async () => {};
+    refreshSettings = async () => {};
+    refreshStatus = async () => { refreshes.push('status'); };
+    refreshBackups = async () => { refreshes.push('backups'); };
+  `, context);
+
+  const scanView = () => ({
+    modified: texts(document.getElementById('modified')),
+    additions: texts(document.getElementById('new')),
+    counts: ['count-modified', 'count-new', 'count-warnings', 'selected-count']
+      .map((id) => document.getElementById(id).textContent),
+    sectionCounts: state().sectionCounts,
+    warnings: document.getElementById('warnings').children.length,
+    scanId: vm.runInContext('appState.currentScanId', context),
+    updates: state().updates,
+  });
+  const prepare = () => {
+    renderFixture();
+    vm.runInContext("setCounts(2, 1, 1); renderWarnings([{ name: 'blocked' }])", context);
+  };
+
+  prepare();
+  await vm.runInContext('apply()', context);
+  result.applied = scanView();
+  scheduled();
+  await new Promise(setImmediate);
+  result.afterRepoll = { view: scanView(), reloaded, refreshes: [...context.refreshes] };
+
+  prepare();
+  context.applyResponse = { response: { ok: true }, data: { applied: 0, skipped: 2 } };
+  await vm.runInContext('apply()', context);
+  result.skipped = scanView();
+
+  prepare();
+  context.applyResponse = { response: { ok: false }, data: { error: 'failed' } };
+  await vm.runInContext('apply()', context);
+  result.failed = scanView();
+
+  process.stdout.write(JSON.stringify(result));
+}
+
+exerciseApply().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

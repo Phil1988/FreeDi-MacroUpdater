@@ -1,16 +1,57 @@
 # Copyright (C) 2026 Jürgen Herrmann
 # SPDX-License-Identifier: GPL-2.0-only
 
-"""Which macros the web page ticks and what "Apply" sends (needs Node.js)."""
+"""Web review sections and macro selections (selection tests need Node.js)."""
 
 import json
 import shutil
 import subprocess
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 HARNESS = Path(__file__).with_name("web_harness.js")
+INDEX = Path(__file__).resolve().parents[1] / "web" / "index.html"
 NODE = shutil.which("node")
+
+
+class ReviewSectionParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.details: list[dict[str, object]] = []
+        self.containers: dict[str, list[dict[str, object]]] = {}
+        self.in_summary = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "details":
+            self.details.append({"open": "open" in attributes, "heading": None})
+        elif tag == "summary":
+            self.in_summary = True
+        elif tag == "h2" and self.in_summary and self.details:
+            self.details[-1]["heading"] = attributes.get("data-i18n")
+        element_id = attributes.get("id")
+        if element_id is not None and element_id in {"modified", "new", "apply"}:
+            self.containers[element_id] = list(self.details)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "summary":
+            self.in_summary = False
+        elif tag == "details":
+            self.details.pop()
+
+
+class WebReviewSectionsTest(unittest.TestCase):
+    def test_review_sections_are_independently_collapsible_and_open_by_default(self) -> None:
+        parser = ReviewSectionParser()
+        parser.feed(INDEX.read_text(encoding="utf-8"))
+        for container, heading in (("modified", "modified.heading"), ("new", "additions.heading")):
+            sections = parser.containers[container]
+            self.assertEqual(
+                [section["heading"] for section in sections], ["changes.heading", heading]
+            )
+            self.assertTrue(all(section["open"] for section in sections))
+        self.assertEqual(parser.containers["apply"], [])
 
 
 @unittest.skipIf(NODE is None, "Node.js is not installed")
@@ -23,6 +64,48 @@ class WebSelectionTest(unittest.TestCase):
         if done.returncode != 0:
             raise AssertionError(done.stderr)
         cls.page = json.loads(done.stdout)
+
+    def test_section_counters_follow_selections_and_ignore_skips(self) -> None:
+        self.assertEqual(self.page["initial"]["sectionCounts"], ["2", "1", "1"])
+        self.assertEqual(self.page["replaceTicked"]["sectionCounts"], ["3", "2", "1"])
+        self.assertEqual(self.page["keepTicked"]["sectionCounts"], ["2", "1", "1"])
+        self.assertEqual(self.page["officialUnticked"]["sectionCounts"], ["1", "0", "1"])
+        self.assertEqual(self.page["freshUnticked"]["sectionCounts"], ["0", "0", "0"])
+
+    def test_section_counters_reset_on_invalidation_rescan_and_error(self) -> None:
+        invalidated = self.page["invalidated"]
+        self.assertEqual(invalidated["state"]["sectionCounts"], ["0", "0", "0"])
+        self.assertEqual(invalidated["state"]["updates"], {})
+        self.assertFalse(invalidated["officialChecked"])
+        self.assertFalse(invalidated["freshChecked"])
+        self.assertEqual(self.page["rescanCounts"], ["1", "1", "0"])
+        self.assertEqual(self.page["emptyRescan"]["sectionCounts"], ["0", "0", "0"])
+        self.assertEqual(self.page["emptyRescan"]["updates"], {})
+        self.assertEqual(self.page["errorCounts"], ["0", "0", "0"])
+
+    def test_successful_apply_clears_results_and_delayed_refresh_does_not_rescan(self) -> None:
+        for view in (self.page["applied"], self.page["afterRepoll"]["view"], self.page["skipped"]):
+            self.assertEqual(view["counts"], ["0", "0", "0", "0"])
+            self.assertEqual(view["sectionCounts"], ["0", "0", "0"])
+            self.assertEqual(view["warnings"], 0)
+            self.assertIsNone(view["scanId"])
+            self.assertEqual(view["updates"], {})
+            self.assertIn("scan.initialEmpty.title", view["modified"])
+            self.assertIn("scan.initialEmpty.title", view["additions"])
+            self.assertNotIn("official", view["modified"])
+            self.assertNotIn("fresh", view["additions"])
+        self.assertFalse(self.page["afterRepoll"]["reloaded"])
+        self.assertCountEqual(self.page["afterRepoll"]["refreshes"], ["status", "backups"])
+
+    def test_failed_apply_keeps_results_available(self) -> None:
+        view = self.page["failed"]
+        self.assertEqual(view["counts"], ["2", "1", "1", "2"])
+        self.assertEqual(view["sectionCounts"], ["2", "1", "1"])
+        self.assertEqual(view["warnings"], 1)
+        self.assertEqual(view["scanId"], "s")
+        self.assertEqual(view["updates"], {"official": "update", "fresh": "add"})
+        self.assertIn("official", view["modified"])
+        self.assertIn("fresh", view["additions"])
 
     def test_own_edit_is_not_ticked_and_nothing_is_sent_for_it(self) -> None:
         self.assertTrue(self.page["initialOfficialChecked"])

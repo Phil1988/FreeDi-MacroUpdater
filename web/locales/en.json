@@ -56,7 +56,8 @@
     "heading": "Changes Ready For Review",
     "modified": "Modified",
     "new": "New",
-    "warnings": "Warnings"
+    "warnings": "Warnings",
+    "selectedCount": "Selected: {count}"
   },
   "changes": {
     "kicker": "Macro Changes",

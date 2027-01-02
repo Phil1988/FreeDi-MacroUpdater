@@ -69,6 +69,9 @@ const elements = {
   countWarnings: getRequiredElement('count-warnings'),
   currentScan: getOptionalElement('current-scan'),
   selectedCount: getRequiredElement('selected-count'),
+  changesSelectedCount: getRequiredElement('changes-selected-count'),
+  modifiedSelectedCount: getRequiredElement('modified-selected-count'),
+  newSelectedCount: getRequiredElement('new-selected-count'),
   refreshStatus: getRequiredElement('refresh-status'),
   scan: getRequiredElement('scan'),
   resetStateFullScan: getRequiredElement('reset-state-full-scan'),
@@ -93,6 +96,7 @@ const actionButtons = [
 
 const appState = {
   selected: new Map(),
+  macroSections: new Map(),
   backupIndex: [],
   currentScanId: null,
   busyCount: 0,
@@ -490,7 +494,7 @@ function schedulePageReload() {
 }
 
 /**
- * Re-poll printer status after a short delay, then refresh the full UI.
+ * Refresh the UI after Klipper restarts without running another scan.
  */
 function schedulePrinterStateRepollAndRefreshGui() {
   if (appState.printerRepollTimeoutId !== null) {
@@ -499,13 +503,10 @@ function schedulePrinterStateRepollAndRefreshGui() {
 
   appState.printerRepollTimeoutId = window.setTimeout(() => {
     appState.printerRepollTimeoutId = null;
-    void (async () => {
-      try {
-        await loadPrinterStatus();
-      } finally {
-        window.location.reload();
-      }
-    })();
+    void runUiAction(refreshRuntimeConfig, 'warning', i18n.t('result.usingBuiltinDefaults.title'));
+    void runUiAction(refreshSettings, 'error', i18n.t('result.settingsLoadFailed.title'));
+    void runUiAction(refreshStatus, 'error', i18n.t('result.statusRefreshFailed.title'));
+    void runUiAction(refreshBackups, 'error', i18n.t('result.backupRefreshFailed.title'));
   }, CONFIG.PRINTER_STATE_REPOLL_DELAY_MS);
 }
 
@@ -684,12 +685,22 @@ function formatTimestamp(value) {
  */
 function updateSelectionCount() {
   let count = 0;
-  for (const action of appState.selected.values()) {
+  let modifiedCount = 0;
+  let newCount = 0;
+  for (const [name, action] of appState.selected) {
     if (action && action !== 'skip') {
       count += 1;
+      if (appState.macroSections.get(name) === 'modified') {
+        modifiedCount += 1;
+      } else if (appState.macroSections.get(name) === 'new') {
+        newCount += 1;
+      }
     }
   }
   elements.selectedCount.textContent = String(count);
+  elements.changesSelectedCount.textContent = i18n.t('summary.selectedCount', { count });
+  elements.modifiedSelectedCount.textContent = i18n.t('summary.selectedCount', { count: modifiedCount });
+  elements.newSelectedCount.textContent = i18n.t('summary.selectedCount', { count: newCount });
 }
 
 /**
@@ -708,6 +719,14 @@ function updateCurrentScan(scanId) {
  */
 function resetSelectionState() {
   appState.selected.clear();
+  appState.macroSections.clear();
+  for (const container of [elements.modified, elements.additions]) {
+    for (const input of container.querySelectorAll('input')) {
+      if (input.type === 'checkbox') {
+        input.checked = false;
+      }
+    }
+  }
   updateSelectionCount();
 }
 
@@ -1362,6 +1381,17 @@ function invalidateScan(message) {
 }
 
 /**
+ * Clear a completed scan and its visible results.
+ */
+function clearScanResults() {
+  invalidateScan();
+  renderWarnings([]);
+  setCounts(0, 0, 0);
+  renderMacroList(elements.modified, [], 'update', i18n.t('scan.initialEmpty.title'), i18n.t('scan.initialEmpty.modifiedMessage'));
+  renderMacroList(elements.additions, [], 'add', i18n.t('scan.initialEmpty.title'), i18n.t('scan.initialEmpty.newMessage'));
+}
+
+/**
  * Reset all scan-derived UI regions after a scan failure.
  *
  * @param {string | undefined} message
@@ -1408,6 +1438,13 @@ function normalizeScanData(data) {
  * @param {{scanId: string | null, modified: any[], additions: any[], warnings: any[]}} scanData
  */
 function renderScanResults(scanData) {
+  resetSelectionState();
+  for (const macro of scanData.modified) {
+    appState.macroSections.set(macro.name, 'modified');
+  }
+  for (const macro of scanData.additions) {
+    appState.macroSections.set(macro.name, 'new');
+  }
   setActiveScan(scanData.scanId);
   setCounts(scanData.modified.length, scanData.additions.length, scanData.warnings.length);
   renderWarnings(scanData.warnings);
@@ -1425,6 +1462,7 @@ function renderScanResults(scanData) {
     i18n.t('scan.noNew.title'),
     i18n.t('scan.noNew.message')
   );
+  updateSelectionCount();
 
   if (!scanData.modified.length && !scanData.additions.length && !scanData.warnings.length) {
     setResult('success', i18n.t('result.scanComplete.title'), [i18n.t('result.scanComplete.noDiff')]);
@@ -1760,6 +1798,7 @@ async function apply() {
         return;
       }
 
+      clearScanResults();
       const details = [i18n.t('result.applySuccess.macros', { count: data.applied || 0 })];
       if (data.skipped) {
         details.push(i18n.t('result.applySuccess.skipped', { count: data.skipped }));
@@ -1771,7 +1810,6 @@ async function apply() {
       const appliedCount = data.applied || 0;
       if (!appliedCount) {
         setResult('success', i18n.t('result.applySuccess.title'), details);
-        invalidateScan();
         await refreshBackups();
         await refreshStatus();
         return;
@@ -1779,7 +1817,6 @@ async function apply() {
 
       await triggerKlipperRestartBestEffort();
       setResult('success', i18n.t('result.applySuccess.title'), details);
-      invalidateScan();
       schedulePrinterStateRepollAndRefreshGui();
     } finally {
       setSavingMacrosVisible(false);

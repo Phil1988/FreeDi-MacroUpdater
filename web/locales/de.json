@@ -56,7 +56,8 @@
     "heading": "Änderungen zur Überprüfung bereit",
     "modified": "Geändert",
     "new": "Neu",
-    "warnings": "Warnungen"
+    "warnings": "Warnungen",
+    "selectedCount": "Ausgewählt: {count}"
   },
   "changes": {
     "kicker": "Makro-Änderungen",
